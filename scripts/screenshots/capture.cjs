@@ -174,7 +174,22 @@ const darkSession = async () => {
     await h.open("sales-forecast.ipynb");
     await h.wait(2500);
     await h.escape();
+    // Opening the notebook switches the sidebar to Explorer; bring the TodoForge tree back.
+    await h.showTodoForge();
+    // Widen the sidebar so the "· cell n:line" locations are not cut off.
+    const bar = await page.locator(".part.sidebar").boundingBox();
+    const edge = { x: bar.x + bar.width + 2, y: bar.y + bar.height / 2 };
+    await page.mouse.move(edge.x, edge.y);
+    await page.mouse.down();
+    await page.mouse.move(edge.x + 260, edge.y, { steps: 10 });
+    await page.mouse.up();
+    await page.mouse.move(edge.x + 600, bar.y + bar.height - 20);
+    await h.wait(500);
     await h.shot("12-notebook-dark");
+    await page.mouse.move(edge.x + 260, edge.y);
+    await page.mouse.down();
+    await page.mouse.move(edge.x, edge.y, { steps: 10 });
+    await page.mouse.up();
     await h.command("View: Close Editor");
   }
   if (want("insights")) {
