@@ -10,6 +10,7 @@ import { elementId, type PinElement, type PinsRootElement, type TreeElement, typ
 import { indexNodes, type ViewNode } from "./grouping";
 import { ageInDays, formatAge } from "./query";
 import { changedNodeIds, signTree, type NodeSignature } from "./treeDiff";
+import { whereOf } from "../utils/where";
 
 export const MIME_PIN = "application/vnd.todoforge.pin";
 export const MIME_MATCH = "application/vnd.todoforge.match";
@@ -47,7 +48,7 @@ export const matchDescription = (
 ): string => {
   const parts: string[] = [];
   if (options.showLocation) {
-    parts.push(`${match.relativePath.split("/").pop() ?? match.relativePath}:${match.line + 1}`);
+    parts.push(whereOf(match, match.relativePath.split("/").pop() ?? match.relativePath, vscode.l10n.t("cell")));
   }
   const due = dueHint(match, options.card.today);
   if (due) {
@@ -284,7 +285,7 @@ export class TodoTreeProvider
             ? vscode.TreeItemCheckboxState.Checked
             : vscode.TreeItemCheckboxState.Unchecked
           : undefined;
-      item.accessibilityInformation = { label: `${match.tag} ${match.text}, ${match.relativePath} line ${match.line + 1}` };
+      item.accessibilityInformation = { label: `${match.tag} ${match.text}, ${whereOf(match)}` };
     }
     if (element.type === "pin" && !element.match) {
       item.iconPath = new vscode.ThemeIcon("pinned-dirty");

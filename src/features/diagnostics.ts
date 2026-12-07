@@ -63,7 +63,8 @@ export const createProblems = (services: Services): ProblemsPublisher => {
             ),
           );
     for (const uri of uris) {
-      const matches = services.matchesFor(uri).filter((match) => match.kind !== "markdown");
+      // Notebook TODOs stay out of Problems: their lines belong to cells, not to the .ipynb file.
+      const matches = services.matchesFor(uri).filter((match) => match.kind !== "markdown" && match.cell === undefined);
       if (matches.length > 0) {
         collection.set(
           vscode.Uri.parse(uri),

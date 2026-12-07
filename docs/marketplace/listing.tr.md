@@ -49,6 +49,7 @@ Mağaza aramaları İngilizce yapıldığı için `package.json` içindeki 30 İ
 - Göreli son tarihler (`+7d`, `+2w`, `+1m`, `tomorrow`, `friday`) yoruma gerçek tarih olarak yazılır
 - Ağaçta çoklu seçim: birçok TODO'yu tek seferde ertele, tarih ver, öncelik ver, ata, sabitle ya da sessize al
 - Yeniden açılışta anında dolan ağaç; yalnızca değişen satırlar yenilenir
+- Jupyter notebook (`.ipynb`) desteği: kod ve markdown hücrelerindeki TODO'lar, ağaçtan doğru hücreye gitme, hücrede renklendirme
 - Git blame bilgili açılır kart; tek tıkla Ertele, Son tarih, Öncelik
 - Hızlı düzeltmeler ve yeni TODO için kod parçacığı
 - Değişiklikler görünümü: commit edilmemiş ve bu dalda eklenen TODO'lar

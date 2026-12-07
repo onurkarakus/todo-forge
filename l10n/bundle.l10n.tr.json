@@ -179,5 +179,7 @@
   "No relative due dates in this file.": "Bu dosyada göreli son tarih yok.",
   "TodoForge: due date {0}": "TodoForge: son tarih {0}",
   "Convert all relative due dates in this file": "Bu dosyadaki tüm göreli son tarihleri dönüştür",
-  "Convert {0} to {1}": "{0} değerini {1} olarak yaz"
+  "Convert {0} to {1}": "{0} değerini {1} olarak yaz",
+  "cell": "hücre",
+  "The notebook cell no longer exists.": "Notebook hücresi artık yok."
 }

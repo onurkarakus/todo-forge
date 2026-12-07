@@ -1,12 +1,14 @@
 import * as vscode from "vscode";
 
+import { CELL_SCHEME } from "./notebooks";
+
 import type { Services } from "./services";
 import { todoCard } from "./todoCard";
 
 /** Hover card over a TODO with metadata, blame and one-click actions. */
 export const registerHover = (services: Services): vscode.Disposable => {
   return vscode.languages.registerHoverProvider(
-    [{ scheme: "file" }, { scheme: "untitled" }],
+    [{ scheme: "file" }, { scheme: "untitled" }, { scheme: CELL_SCHEME }],
     {
       provideHover: async (document, position) => {
         const match = services

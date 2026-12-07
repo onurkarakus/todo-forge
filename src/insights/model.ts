@@ -1,6 +1,7 @@
 import { daysUntil } from "../syntax/metadata";
 import { ageInDays } from "../tree/query";
 import type { BlameInfo, TodoMatch } from "../types";
+import { whereOf } from "../utils/where";
 
 export interface InsightItem {
   id: string;
@@ -79,7 +80,7 @@ export const buildInsights = (input: InsightsInput): InsightsData => {
       newCount += 1;
     }
     const label = `${tag}: ${match.text || match.raw.trim()}`.slice(0, 140);
-    const where = `${match.relativePath}:${match.line + 1}`;
+    const where = whereOf(match);
     if (match.meta?.due) {
       const days = daysUntil(match.meta.due, input.today);
       if (days < 0) {

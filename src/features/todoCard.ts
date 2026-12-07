@@ -4,6 +4,7 @@ import { dueHint } from "../highlighting/hints";
 import { formatAge, ageInDays } from "../tree/query";
 import { ticketsOf } from "../utils/tickets";
 import type { BlameInfo, TodoMatch } from "../types";
+import { whereOf } from "../utils/where";
 
 export interface CardContext {
   today: string;
@@ -117,7 +118,7 @@ export const todoCard = (match: TodoMatch, context: CardContext): vscode.Markdow
   if (match.kind === "code") {
     rows.push(`$(info) ${vscode.l10n.t(".NET code pattern")}`);
   }
-  rows.push(`$(file) \`${escape(match.relativePath)}:${match.line + 1}\``);
+  rows.push(`$(file) \`${escape(whereOf(match))}\``);
   markdown.appendMarkdown(rows.join("  \n"));
   if (context.actions && match.kind === "tag") {
     const id = match.id;

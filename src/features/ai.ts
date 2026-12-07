@@ -1,6 +1,8 @@
 import * as vscode from "vscode";
 
 import type { TodoMatch } from "../types";
+import { whereOf } from "../utils/where";
+import { documentOf } from "./notebooks";
 
 const CONSENT_KEY = "todoforge.ai.consent";
 const CONTEXT_LINES = 40;
@@ -79,7 +81,7 @@ export const explainTodo = async (context: vscode.ExtensionContext, match: TodoM
     }
     model = picked.model;
   }
-  const document = await vscode.workspace.openTextDocument(vscode.Uri.parse(match.uri));
+  const document = await documentOf(match);
   const prompt = [
     "You are helping a developer resolve a TODO comment in their code.",
     `File: ${match.relativePath}, line ${match.line + 1}, language: ${document.languageId}.`,
@@ -94,7 +96,7 @@ export const explainTodo = async (context: vscode.ExtensionContext, match: TodoM
   ].join("\n");
   const output = await vscode.workspace.openTextDocument({
     language: "markdown",
-    content: `# ${match.tag}: ${match.text}\n\n_${match.relativePath}:${match.line + 1} · ${model.name}_\n\n`,
+    content: `# ${match.tag}: ${match.text}\n\n_${whereOf(match)} · ${model.name}_\n\n`,
   });
   const editor = await vscode.window.showTextDocument(output, { viewColumn: vscode.ViewColumn.Beside, preview: true });
   const source = new vscode.CancellationTokenSource();

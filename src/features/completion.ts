@@ -1,5 +1,9 @@
 import * as vscode from "vscode";
 
+import { syntaxPathOf } from "./notebooks";
+
+import { CELL_SCHEME } from "./notebooks";
+
 import { commentContextAt } from "../syntax/commentContext";
 import { syntaxFor } from "../syntax/languages";
 import { addDays, isRelativeDate, RELATIVE_KEYWORDS, resolveRelativeDate, todayIso } from "../syntax/metadata";
@@ -71,7 +75,7 @@ const relativeDateItems = (
  * comment in the file's syntax.
  */
 export const registerCompletion = (services: Services, owner: () => string | undefined): vscode.Disposable => {
-  return vscode.languages.registerCompletionItemProvider([{ scheme: "file" }, { scheme: "untitled" }], {
+  return vscode.languages.registerCompletionItemProvider([{ scheme: "file" }, { scheme: "untitled" }, { scheme: CELL_SCHEME }], {
     provideCompletionItems: (document, position) => {
       const line = document.lineAt(position.line).text;
       const prefixText = line.slice(0, position.character);
@@ -90,7 +94,7 @@ export const registerCompletion = (services: Services, owner: () => string | und
       }
       const start = position.character - word.length;
       const range = new vscode.Range(position.line, start, position.line, position.character);
-      const syntax = syntaxFor(document.uri.fsPath);
+      const syntax = syntaxFor(syntaxPathOf(document));
       const context = commentContextAt(line, start, syntax);
       const me = snippetSafe(owner() ?? "") || "owner";
       const due = addDays(todayIso(), 7);

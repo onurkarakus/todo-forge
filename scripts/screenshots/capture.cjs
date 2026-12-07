@@ -23,6 +23,8 @@ const vsix = path.resolve(arg("vsix"));
 const workspace = path.resolve(arg("workspace", "/tmp/contoso-shop"));
 const out = path.resolve(arg("out", "media/screenshots"));
 const only = arg("only");
+// macOS uses Cmd where Linux and Windows use Ctrl (Ctrl+G and Ctrl+Space are the same on both).
+const MOD = process.platform === "darwin" ? "Meta" : "Control";
 const WIDTH = 1440;
 const HEIGHT = 900;
 fs.mkdirSync(out, { recursive: true });
@@ -89,7 +91,7 @@ const helpers = (page) => {
     await wait(800);
   };
   const open = async (file, line, column = 1) => {
-    await page.keyboard.press("Control+P");
+    await page.keyboard.press(`${MOD}+P`);
     await wait(300);
     await page.keyboard.type(file, { delay: 5 });
     await wait(700);
@@ -135,14 +137,14 @@ const darkSession = async () => {
   if (want("hero")) await h.shot("01-overview-dark");
 
   if (want("hover")) {
-    await page.keyboard.press("Control+K");
-    await page.keyboard.press("Control+I");
+    await page.keyboard.press(`${MOD}+K`);
+    await page.keyboard.press(`${MOD}+I`);
     await h.wait(1200);
     await h.shot("02-hover-dark");
     await h.escape();
   }
   if (want("quickfix")) {
-    await page.keyboard.press("Control+.");
+    await page.keyboard.press(`${MOD}+.`);
     await h.wait(1200);
     await h.shot("03-quick-fix-dark");
     await h.escape();
@@ -167,6 +169,28 @@ const darkSession = async () => {
     await h.shot("05-live-filter-dark");
     await h.escape();
     await h.command("TodoForge: Clear Filter");
+  }
+  if (want("notebook")) {
+    await h.open("sales-forecast.ipynb");
+    await h.wait(2500);
+    await h.escape();
+    // Opening the notebook switches the sidebar to Explorer; bring the TodoForge tree back.
+    await h.showTodoForge();
+    // Widen the sidebar so the "· cell n:line" locations are not cut off.
+    const bar = await page.locator(".part.sidebar").boundingBox();
+    const edge = { x: bar.x + bar.width + 2, y: bar.y + bar.height / 2 };
+    await page.mouse.move(edge.x, edge.y);
+    await page.mouse.down();
+    await page.mouse.move(edge.x + 260, edge.y, { steps: 10 });
+    await page.mouse.up();
+    await page.mouse.move(edge.x + 600, bar.y + bar.height - 20);
+    await h.wait(500);
+    await h.shot("12-notebook-dark");
+    await page.mouse.move(edge.x + 260, edge.y);
+    await page.mouse.down();
+    await page.mouse.move(edge.x, edge.y, { steps: 10 });
+    await page.mouse.up();
+    await h.command("View: Close Editor");
   }
   if (want("insights")) {
     await h.command("TodoForge: Show Insights");
@@ -196,9 +220,9 @@ const lightSession = async () => {
     await h.wait(1200);
     await h.shot("08-snippet-light");
     await h.escape();
-    await page.keyboard.press("Control+Z");
-    await page.keyboard.press("Control+Z");
-    await page.keyboard.press("Control+Z");
+    await page.keyboard.press(`${MOD}+Z`);
+    await page.keyboard.press(`${MOD}+Z`);
+    await page.keyboard.press(`${MOD}+Z`);
   }
   if (want("walkthrough")) {
     await h.command("TodoForge: Get Started");
@@ -239,7 +263,7 @@ const gifSession = async () => {
     await h.wait(120);
     await grab();
   }
-  await page.keyboard.press("Control+.");
+  await page.keyboard.press(`${MOD}+.`);
   await h.wait(700);
   await grab(10);
   await page.keyboard.press("ArrowDown");
