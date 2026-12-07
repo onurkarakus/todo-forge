@@ -92,7 +92,7 @@ describe("TodoForge in VS Code", function () {
     assert.equal(api.query("is:overdue"), 1);
     assert.equal(api.query("is:new"), 2);
     assert.equal(api.query("@onur !high"), 0);
-    assert.equal(api.query("@onur"), 1);
+    assert.equal(api.query("@onur"), 2); // branch FIXME in Program.cs + the notebook cell TODO
     assert.ok(api.query("-tag:TODO") < all);
     assert.equal(api.query(""), all);
   });
@@ -217,7 +217,7 @@ describe("TodoForge in VS Code", function () {
     const { file } = api.cache();
     assert.ok(file, "workspace storage");
     const saved = JSON.parse(fs.readFileSync(file, "utf8"));
-    assert.equal(saved.version, 1);
+    assert.equal(saved.version, 2);
     assert.equal(saved.matches.length, api.all().length);
   });
 
