@@ -52,6 +52,10 @@ file watcher / editor edits ──► core/engine ──┤  index of TodoMatch 
 
 A custom regex (`todoforge.regex.custom`) replaces steps 2–4; it is ignored in untrusted workspaces.
 
+## Notebooks
+
+ripgrep finds `.ipynb` files with a candidate line; `scanning/notebook` (pure) then reads the file's JSON once, takes the source of every code and markdown cell (outputs and raw cells are ignored) and runs `parseLines` per cell with a syntax path from the cell language (`python` → `cell.py`, markdown → `cell.md`). A notebook TODO has `cell` (0-based index, the same index VS Code uses) and a line relative to that cell; its `uri` is the notebook file. Open notebooks are rescanned from their cells on `onDidChangeNotebookDocument` (debounced). `features/notebooks` maps cell document URIs (`vscode-notebook-cell:`) to the notebook and cell, so `controller.matchesFor` serves highlights, hovers, quick fixes and CodeLens in cells, and opens the cell document for edits. Git line sets describe JSON lines, so `gitContext` gives notebook TODOs no change or blame info, and Problems skips them.
+
 ## Git
 
 `gitService` runs `git -c core.quotepath=off -c color.ui=false …` with `execFile` (no shell). Used commands:
@@ -70,7 +74,7 @@ The base branch is `todoforge.git.baseBranch` or the first of `origin/HEAD`, `ma
 | What | Where |
 | --- | --- |
 | Pins, muted TODOs, current filter, My TODOs toggle | `ExtensionContext.workspaceState` |
-| Last scan result (`index-v1.json`, at most 20,000 TODOs and 8 MB) | `ExtensionContext.storageUri` (per workspace, outside the repo) |
+| Last scan result (`index-v2.json`, at most 20,000 TODOs and 8 MB) | `ExtensionContext.storageUri` (per workspace, outside the repo) |
 | Saved views, AI consent | `ExtensionContext.globalState` |
 | Settings | VS Code settings (`todoforge.*`) |
 
@@ -78,7 +82,7 @@ Nothing is written to the repository unless the user edits a TODO or exports a v
 
 ## Saved index
 
-`scanning/indexCache` writes the index to `index-v1.json` in the extension's workspace storage, atomically (temp file + rename), 5 seconds after the last change and on deactivate. The file carries a format version and a key: a hash of the extension version, parse options, scan mode, include/exclude globs, `.gitignore` use, size limit, workspace folders and trust. On start the engine reads it before the first scan; if the key matches, the tree shows it immediately and the scan replaces it. Any other key, a malformed entry, more than 20,000 TODOs or more than 8 MB means no restore. Only workspace scan modes are saved.
+`scanning/indexCache` writes the index to `index-v2.json` in the extension's workspace storage, atomically (temp file + rename), 5 seconds after the last change and on deactivate. The file carries a format version and a key: a hash of the extension version, parse options, scan mode, include/exclude globs, `.gitignore` use, size limit, workspace folders and trust. On start the engine reads it before the first scan; if the key matches, the tree shows it immediately and the scan replaces it. Any other key, a malformed entry, more than 20,000 TODOs or more than 8 MB means no restore. Only workspace scan modes are saved.
 
 ## Tree updates
 

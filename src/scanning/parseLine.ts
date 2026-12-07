@@ -144,7 +144,7 @@ export const dotnetMatches = (
   lineNumber: number,
   location: SourceLocation,
 ): TodoMatch[] => {
-  const syntax = syntaxFor(location.relativePath);
+  const syntax = syntaxFor(location.syntaxPath ?? location.relativePath);
   const found: TodoMatch[] = [];
   const notImplemented = /\bNotImplementedException\b/.exec(line);
   if (notImplemented && /\b(?:throw|Throw|raise)\b/.test(line.slice(0, notImplemented.index))) {
@@ -189,8 +189,9 @@ export const parseLine = (
     }
   }
 
-  const syntax = syntaxFor(location.relativePath);
-  const plainText = MARKDOWN_EXTENSIONS.test(location.relativePath);
+  const syntaxPath = location.syntaxPath ?? location.relativePath;
+  const syntax = syntaxFor(syntaxPath);
+  const plainText = MARKDOWN_EXTENSIONS.test(syntaxPath);
   const strict = new Set((options.strictTags ?? []).map((tag) => tag.toLowerCase()));
   const regex = new RegExp(matcher.regex.source, matcher.regex.flags.includes("g") ? matcher.regex.flags : `${matcher.regex.flags}g`);
   const matches: TodoMatch[] = [];
@@ -244,7 +245,7 @@ export const parseLine = (
     matches.push(tagFromMatch(line, lineNumber, index, rawTag, context.commentStart, location, options));
   }
 
-  if (options.dotnetPatterns && isDotnetFile(location.relativePath)) {
+  if (options.dotnetPatterns && isDotnetFile(syntaxPath)) {
     const code = dotnetMatches(line, lineNumber, location).filter(
       (candidate) => !(candidate.tag === "Warning" && matches.length > 0),
     );

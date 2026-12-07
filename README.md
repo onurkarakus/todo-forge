@@ -29,6 +29,10 @@
 - **Act from the line.** Hover a TODO for who wrote it and when, then Snooze, set a date, set a priority, pin or remove it with one click or **Ctrl+.**
 - **Private by design.** Nothing leaves your machine. No sign-in, no telemetry, no network calls. AI help and the Copilot chat tools are off unless you turn them on.
 
+## New in 1.4
+
+- **Jupyter notebooks.** TODOs in `.ipynb` code and markdown cells show up in the tree (`analysis.ipynb · cell 3:2`), are highlighted in the cell and open the notebook at the right cell and line. Each cell uses its own language's comments; outputs and raw cells are skipped. Hovers, quick fixes and edits from the tree work in cells too.
+
 ## New in 1.2.1
 
 - **Changes view.** Renamed or moved files no longer list TODOs that only changed path. Only newly added lines appear.
@@ -53,6 +57,7 @@
 - Reads real comments in 70+ file types, including Vue, Svelte, JSX/TSX, Astro, Razor, LaTeX and INI files. A `todoList` variable or a `"TODO"` string is not a TODO.
 - In C#, also lists `throw new NotImplementedException()`, `[Obsolete]` and `#warning`.
 - Markdown checklists (`- [ ]`) get their own group; tick them from the tree.
+- **Jupyter notebooks** (`.ipynb`): TODOs in code and markdown cells, with the cell's own comment syntax. Outputs and raw cells are skipped. The tree shows `analysis.ipynb · cell 3:2` and opens the notebook at that cell. Notebooks are not part of the Changes view yet.
 - **Pins** keep the TODOs you care about at the top, and follow the line when the file changes. Drag to reorder.
 - **Mute** a TODO you never want to see again in this workspace.
 - **Select many** with `Ctrl`/`Shift`-click and snooze, set a date or priority, assign, pin, unpin or mute them in one go.
@@ -217,6 +222,8 @@ See [SECURITY.md](https://github.com/onurkarakus/todo-forge/blob/main/SECURITY.m
 ## FAQ
 
 **Does it work alongside other TODO or comment-highlighting extensions?** Yes. They can run together; turn one off if highlights stack. If another extension is already coloring `// !`, `// ?`, `// *` or `////` markers, TodoForge leaves those markers to it until you set `todoforge.commentMarkers.enabled` yourself. **Import Settings** can copy tags, excludes and markers from other TODO and comment-highlighting extensions, and from Rider and Visual Studio.
+
+**Are Jupyter notebooks scanned?** Yes, `.ipynb` code and markdown cells (not outputs or raw cells). A notebook larger than `todoforge.scanning.maxFileSizeKb` (1 MB, outputs included) is skipped; raise the limit or clear large outputs. Add `**/*.ipynb` to `todoforge.scanning.excludeGlobs` to turn notebooks off.
 
 **My TODO is not found.** Check that it is in a comment, that the tag is in `todoforge.general.tags`, and that the file is not excluded (`.gitignore`, `files.exclude`, `todoforge.scanning.excludeGlobs`). Strict tags (`NOTE`, `BUG`, …) need a `:` or `(`. The **TodoForge** channel in the Output panel has the details.
 

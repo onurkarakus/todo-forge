@@ -55,6 +55,17 @@ describe("ripgrep scan", () => {
     assert.ok(paths.includes("py/app.py"));
     assert.ok(paths.includes("vb/Module.vb"));
     assert.ok(paths.includes("razor/View.cshtml"));
+    const notebook = output.matches.filter((match) => match.relativePath.endsWith("analysis.ipynb"));
+    assert.deepEqual(
+      notebook.map((match) => [match.cell, match.line, match.tag]),
+      [
+        [0, 1, "TODO"],
+        [0, 2, "MARKDOWN"],
+        [1, 2, "TODO"],
+        [1, 3, "FIXME"],
+        [3, 0, "HACK"],
+      ],
+    );
     for (const skipped of [
       "src/bin/Generated.cs",
       "src/obj/Debug/Cache.cs",

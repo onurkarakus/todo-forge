@@ -1,5 +1,7 @@
 import * as vscode from "vscode";
 
+import { CELL_SCHEME } from "./notebooks";
+
 import { resolveRelativeDate, snoozeDate, todayIso } from "../syntax/metadata";
 import type { TodoMatch } from "../types";
 import { metadataEdit, relativeDateEdits, removalEdit } from "./editing";
@@ -28,7 +30,7 @@ export const registerCodeActions = (services: Services): vscode.Disposable => {
       return actions;
     },
   };
-  return vscode.languages.registerCodeActionsProvider([{ scheme: "file" }, { scheme: "untitled" }], provider, {
+  return vscode.languages.registerCodeActionsProvider([{ scheme: "file" }, { scheme: "untitled" }, { scheme: CELL_SCHEME }], provider, {
     providedCodeActionKinds: [quickFix],
   });
 };

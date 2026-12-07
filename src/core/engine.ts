@@ -10,7 +10,8 @@ import { enabledExcludeGlobs, mergeExcludes } from "../scanning/excludes";
 import { INDEX_CACHE_FILE, indexCacheKey, readIndexCache, writeIndexCache } from "../scanning/indexCache";
 import { createIndex, type IndexStore } from "../scanning/indexStore";
 import { accumulateWindows, applyLineChanges, changeFromEdit, type LineWindow } from "../scanning/lineShift";
-import type { ParseOptions } from "../scanning/parseLine";
+import { isNotebookPath, scanNotebookCells, type NotebookCellSource } from "../scanning/notebook";
+import { compileParseOptions, type ParseOptions } from "../scanning/parseLine";
 import { createPathFilter, type PathFilter } from "../scanning/pathFilter";
 import { resolveRgPath } from "../scanning/rgPath";
 import { scanLineSlice, scanRoots, type ScanRoot } from "../scanning/scanner";
@@ -93,8 +94,9 @@ const openFilePaths = (): string[] => {
   const files = new Set<string>();
   for (const group of vscode.window.tabGroups.all) {
     for (const tab of group.tabs) {
-      if (tab.input instanceof vscode.TabInputText && tab.input.uri.scheme === "file") {
-        files.add(tab.input.uri.fsPath);
+      const input = tab.input;
+      if ((input instanceof vscode.TabInputText || input instanceof vscode.TabInputNotebook) && input.uri.scheme === "file") {
+        files.add(input.uri.fsPath);
       }
     }
   }
@@ -134,7 +136,16 @@ const buildRoots = (settings: TodoForgeSettings): ScanRoot[] => {
   return roots;
 };
 
-export const locationFor = (document: vscode.TextDocument): SourceLocation => {
+/** Cells of an open notebook in the shape the pure scanner reads. VS Code keeps raw cells as code cells of language `raw`. */
+export const notebookCells = (notebook: vscode.NotebookDocument): NotebookCellSource[] => {
+  return notebook.getCells().map((cell) => {
+    const language = cell.document.languageId;
+    const kind = cell.kind === vscode.NotebookCellKind.Markup ? "markdown" : language === "raw" ? "raw" : "code";
+    return { kind, language, text: cell.document.getText() };
+  });
+};
+
+export const locationFor = (document: { uri: vscode.Uri }): SourceLocation => {
   const folder = vscode.workspace.getWorkspaceFolder(document.uri);
   return {
     uri: document.uri.toString(),
@@ -270,6 +281,15 @@ export const createEngine = (gitAllowed: () => boolean, engineOptions: EngineOpt
     return pathFilter.accepts(relativePosix(folder.uri.fsPath, uri.fsPath));
   };
 
+  /** Text events for an .ipynb opened as JSON are skipped; notebook events and the file watcher cover it. */
+  const textInScope = (uri: vscode.Uri): boolean => inScope(uri) && !isNotebookPath(uri.path);
+
+  const scanNotebook = (notebook: vscode.NotebookDocument): void => {
+    const options = parseOptionsOf(settings);
+    const matches = scanNotebookCells(notebookCells(notebook), locationFor(notebook), compileParseOptions(options).matcher, options);
+    index.setFile(notebook.uri.toString(), matches);
+  };
+
   const scanDocument = async (document: vscode.TextDocument): Promise<void> => {
     const matches: TodoMatch[] = [];
     const location = locationFor(document);
@@ -288,8 +308,13 @@ export const createEngine = (gitAllowed: () => boolean, engineOptions: EngineOpt
 
   const overlayDirty = async (): Promise<void> => {
     for (const document of vscode.workspace.textDocuments) {
-      if (document.isDirty && inScope(document.uri)) {
+      if (document.isDirty && textInScope(document.uri)) {
         await scanDocument(document);
+      }
+    }
+    for (const notebook of vscode.workspace.notebookDocuments) {
+      if (notebook.isDirty && inScope(notebook.uri)) {
+        scanNotebook(notebook);
       }
     }
   };
@@ -418,7 +443,9 @@ export const createEngine = (gitAllowed: () => boolean, engineOptions: EngineOpt
     }
     for (const file of accepted) {
       const uri = toUri(file);
-      const open = vscode.workspace.textDocuments.find((document) => document.uri.toString() === uri);
+      const open =
+        vscode.workspace.textDocuments.find((document) => document.uri.toString() === uri) ??
+        vscode.workspace.notebookDocuments.find((notebook) => notebook.uri.toString() === uri);
       if (open?.isDirty) {
         continue;
       }
@@ -523,7 +550,7 @@ export const createEngine = (gitAllowed: () => boolean, engineOptions: EngineOpt
   disposables.push(
     vscode.workspace.onDidChangeTextDocument((event) => {
       const document = event.document;
-      if (event.contentChanges.length === 0 || !inScope(document.uri)) {
+      if (event.contentChanges.length === 0 || !textInScope(document.uri)) {
         return;
       }
       const uri = document.uri.toString();
@@ -569,6 +596,33 @@ export const createEngine = (gitAllowed: () => boolean, engineOptions: EngineOpt
       // A closed dirty buffer reverts to what is on disk.
       if (document.isDirty && inScope(document.uri) && settings.scanMode !== "openFiles") {
         coalescer?.push(document.uri.fsPath);
+      }
+    }),
+    vscode.workspace.onDidChangeNotebookDocument((event) => {
+      const notebook = event.notebook;
+      const edited = event.contentChanges.length > 0 || event.cellChanges.some((change) => change.document);
+      if (!edited || !inScope(notebook.uri)) {
+        return;
+      }
+      // Notebooks are small next to source files: the whole notebook is rescanned once typing pauses.
+      const uri = notebook.uri.toString();
+      clearTimeout(editTimers.get(uri));
+      editTimers.set(
+        uri,
+        setTimeout(() => {
+          editTimers.delete(uri);
+          if (notebook.isClosed) {
+            return;
+          }
+          scanNotebook(notebook);
+          fireUpdate();
+          scheduleSave();
+        }, LIVE_EDIT_DEBOUNCE_MS),
+      );
+    }),
+    vscode.workspace.onDidCloseNotebookDocument((notebook) => {
+      if (notebook.isDirty && inScope(notebook.uri) && settings.scanMode !== "openFiles") {
+        coalescer?.push(notebook.uri.fsPath);
       }
     }),
     vscode.workspace.onDidChangeConfiguration((event) => {

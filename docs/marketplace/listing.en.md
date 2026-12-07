@@ -27,7 +27,7 @@ Every TODO in one tree, with owners, due dates and a Changes view for your branc
 ```
 todo, fixme, todo tree, todo-tree, todo highlight, todo comments, comment highlight, comments,
 highlight, annotations, tasks, task list, due date, deadline, overdue, owner, priority, hack, bug,
-csharp, c#, dotnet, markdown, checklist, git, offline, privacy, productivity, copilot, comment tags
+csharp, c#, dotnet, markdown, checklist, git, offline, privacy, productivity, copilot, jupyter
 ```
 
 ## Long description
@@ -38,7 +38,7 @@ The Marketplace and Open VSX pages show `README.md`. Its structure, top to botto
 2. Trust line: *Fast on big .NET and web repos. Offline. No account. No telemetry.*
 3. Badges (Marketplace version and installs from vsmarketplacebadges.dev, Open VSX version and downloads, MIT license) and the demo GIF at the top (typing a TODO → tree → snooze). Images use absolute `raw.githubusercontent.com` URLs.
 4. **Why TodoForge** – five bullets: works on install, TODOs that carry meaning, see what you are adding, act from the line, private by design.
-5. **New in 1.2** – relative due dates, bulk actions in the tree, instant tree after a reload, smoother updates, smaller platform packages, parallel multi-root scans.
+5. **New in 1.4** – Jupyter notebook (`.ipynb`) TODOs per cell. **New in 1.2** – relative due dates, bulk actions in the tree, instant tree after a reload, smoother updates, smaller platform packages, parallel multi-root scans.
 6. **Features** with a screenshot each: tree, highlights (dark + light), owners/dates/priorities (hover + quick fix), Changes, live filter (query table), Insights, Copilot Chat tools (`#todos`, `#todoChanges`, `#todo`), Get Started and import.
 7. **Commands and keys**, **Settings** (20 most used), **Privacy**, **FAQ**, **Feedback**. The listing describes what TodoForge offers; it does not name or compare other extensions.
 
@@ -52,7 +52,7 @@ The Marketplace and Open VSX pages show `README.md`. Its structure, top to botto
 >
 > The **Changes** view shows the TODOs you have not committed and the ones you added on your branch, from local git, so they do not slip into a pull request by accident. A live filter (`is:mine`, `is:overdue`, `@ayse`, `#perf`), pins, saved views and an Insights panel help you keep the list short.
 >
-> TodoForge is built for large .NET and web repos: it skips `bin/`, `obj/`, `node_modules/` and generated files out of the box, reads real comments in 70+ file types, and also lists `NotImplementedException`, `[Obsolete]` and `#warning` in C#. A full scan of 20,000 files takes well under 100 ms, the tree shows the last scan instantly after a reload, and the download is a 2–3 MB package built for your platform.
+> TodoForge is built for large .NET and web repos: it skips `bin/`, `obj/`, `node_modules/` and generated files out of the box, reads real comments in 70+ file types and in Jupyter notebook cells, and also lists `NotImplementedException`, `[Obsolete]` and `#warning` in C#. A full scan of 20,000 files takes well under 100 ms, the tree shows the last scan instantly after a reload, and the download is a 2–3 MB package built for your platform.
 >
 > Private by design: no network, no telemetry, no account. AI help is opt-in and uses a model you already have in VS Code.
 >

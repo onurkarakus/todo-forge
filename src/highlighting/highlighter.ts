@@ -1,5 +1,7 @@
 import * as vscode from "vscode";
 
+import { syntaxPathOf } from "../features/notebooks";
+
 import { VISIBLE_RANGE_PADDING } from "../config/defaults";
 import { syntaxFor } from "../syntax/languages";
 import { todayIso } from "../syntax/metadata";
@@ -258,7 +260,7 @@ export const createHighlighter = (
     for (let index = lookback; index <= endLine; index += 1) {
       lines.push(document.lineAt(index).text);
     }
-    const spans = collectCommentMarkers(lines, startLine - lookback, endLine - lookback, syntaxFor(document.uri.fsPath || document.fileName), settings.commentMarkers, {
+    const spans = collectCommentMarkers(lines, startLine - lookback, endLine - lookback, syntaxFor(syntaxPathOf(document)), settings.commentMarkers, {
       multiline: settings.commentMarkersMultiline,
       todoTags: settings.tags,
       caseSensitive: settings.caseSensitive,

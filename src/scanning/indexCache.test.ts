@@ -7,6 +7,7 @@ import { describe, it } from "mocha";
 import type { TodoMatch } from "../types";
 import {
   INDEX_CACHE_FILE,
+  INDEX_CACHE_VERSION,
   MAX_CACHED_MATCHES,
   indexCacheKey,
   parseIndexCache,
@@ -39,15 +40,18 @@ describe("index cache", () => {
     const text = serializeIndexCache(key, [match(1), match(2)]);
     assert.ok(text);
     assert.deepEqual(parseIndexCache(text, key), [match(1), match(2)]);
+    const cell = { ...match(3), cell: 2 };
+    assert.deepEqual(parseIndexCache(serializeIndexCache(key, [cell]) ?? "", key), [cell]);
   });
 
   it("rejects another key, another version or malformed data", () => {
     const text = serializeIndexCache(key, [match(1)]) ?? "";
     assert.equal(parseIndexCache(text, indexCacheKey({ tags: ["FIXME"], folders: ["/w"] })), undefined);
-    assert.equal(parseIndexCache(text.replace('"version":1', '"version":99'), key), undefined);
+    assert.equal(parseIndexCache(text.replace(`"version":${INDEX_CACHE_VERSION}`, '"version":99'), key), undefined);
     assert.equal(parseIndexCache("{not json", key), undefined);
     const broken = JSON.parse(text) as { matches: unknown[] };
     broken.matches.push({ id: 1 });
+    assert.equal(parseIndexCache(JSON.stringify({ ...JSON.parse(text), matches: [{ ...match(1), cell: "2" }] }), key), undefined);
     assert.equal(parseIndexCache(JSON.stringify(broken), key), undefined);
   });
 

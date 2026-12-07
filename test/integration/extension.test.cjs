@@ -247,6 +247,64 @@ describe("TodoForge in VS Code", function () {
     await waitFor(() => !api.all().some((match) => match.text === "typed live"), "undo");
   });
 
+  describe("Jupyter notebooks", () => {
+    const notebookUri = () => vscode.Uri.file(path.join(workspace, "notebooks", "analysis.ipynb"));
+    const inNotebook = () => api.all().filter((match) => match.relativePath === "notebooks/analysis.ipynb");
+
+    it("indexes TODOs per cell and skips outputs, strings and raw cells", () => {
+      assert.deepEqual(
+        inNotebook().map((match) => [match.cell, match.line, match.tag]).sort(),
+        [
+          [0, 1, "TODO"],
+          [0, 2, "MARKDOWN"],
+          [1, 2, "TODO"],
+          [1, 3, "FIXME"],
+          [3, 0, "HACK"],
+        ],
+      );
+    });
+
+    it("opens a notebook TODO in its cell", async () => {
+      const fixme = inNotebook().find((match) => match.tag === "FIXME");
+      await vscode.commands.executeCommand("todoforge.openMatch", fixme.id);
+      const editor = await waitFor(() => {
+        const active = vscode.window.activeTextEditor;
+        return active && active.document.uri.scheme === "vscode-notebook-cell" ? active : undefined;
+      }, "cell editor");
+      const notebook = vscode.workspace.notebookDocuments.find((item) => item.uri.toString() === notebookUri().toString());
+      assert.equal(notebook.cellAt(1).document.uri.toString(), editor.document.uri.toString());
+      assert.equal(editor.selection.active.line, 3);
+      assert.equal(editor.selection.active.character, fixme.column);
+    });
+
+    it("shows hovers in notebook cells", async () => {
+      const notebook = await vscode.workspace.openNotebookDocument(notebookUri());
+      const hovers = await vscode.commands.executeCommand(
+        "vscode.executeHoverProvider",
+        notebook.cellAt(1).document.uri,
+        new vscode.Position(2, 4),
+      );
+      const text = hovers.flatMap((hover) => hover.contents).map((part) => part.value ?? String(part)).join("\n");
+      assert.ok(text.includes("load from parquet"), text);
+    });
+
+    it("picks up a TODO typed in a cell", async () => {
+      const notebook = await vscode.workspace.openNotebookDocument(notebookUri());
+      const cell = notebook.cellAt(1).document;
+      const edit = new vscode.WorkspaceEdit();
+      edit.insert(cell.uri, new vscode.Position(0, 0), "# BUG: typed in a cell\n");
+      assert.ok(await vscode.workspace.applyEdit(edit));
+      const typed = await waitFor(() => api.all().find((match) => match.text === "typed in a cell"), "notebook live edit");
+      assert.equal(typed.cell, 1);
+      assert.equal(typed.line, 0);
+      assert.ok(inNotebook().some((match) => match.tag === "FIXME" && match.line === 4), "later lines shift");
+      const undo = new vscode.WorkspaceEdit();
+      undo.delete(cell.uri, new vscode.Range(0, 0, 1, 0));
+      assert.ok(await vscode.workspace.applyEdit(undo));
+      await waitFor(() => !api.all().some((match) => match.text === "typed in a cell"), "revert");
+    });
+  });
+
   const toolText = async (name, input) => {
     const result = await vscode.lm.invokeTool(name, { input, toolInvocationToken: undefined }, new vscode.CancellationTokenSource().token);
     return result.content.map((part) => part.value ?? "").join("");
