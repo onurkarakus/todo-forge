@@ -23,6 +23,8 @@ const vsix = path.resolve(arg("vsix"));
 const workspace = path.resolve(arg("workspace", "/tmp/contoso-shop"));
 const out = path.resolve(arg("out", "media/screenshots"));
 const only = arg("only");
+// macOS uses Cmd where Linux and Windows use Ctrl (Ctrl+G and Ctrl+Space are the same on both).
+const MOD = process.platform === "darwin" ? "Meta" : "Control";
 const WIDTH = 1440;
 const HEIGHT = 900;
 fs.mkdirSync(out, { recursive: true });
@@ -89,7 +91,7 @@ const helpers = (page) => {
     await wait(800);
   };
   const open = async (file, line, column = 1) => {
-    await page.keyboard.press("Control+P");
+    await page.keyboard.press(`${MOD}+P`);
     await wait(300);
     await page.keyboard.type(file, { delay: 5 });
     await wait(700);
@@ -135,14 +137,14 @@ const darkSession = async () => {
   if (want("hero")) await h.shot("01-overview-dark");
 
   if (want("hover")) {
-    await page.keyboard.press("Control+K");
-    await page.keyboard.press("Control+I");
+    await page.keyboard.press(`${MOD}+K`);
+    await page.keyboard.press(`${MOD}+I`);
     await h.wait(1200);
     await h.shot("02-hover-dark");
     await h.escape();
   }
   if (want("quickfix")) {
-    await page.keyboard.press("Control+.");
+    await page.keyboard.press(`${MOD}+.`);
     await h.wait(1200);
     await h.shot("03-quick-fix-dark");
     await h.escape();
@@ -167,6 +169,13 @@ const darkSession = async () => {
     await h.shot("05-live-filter-dark");
     await h.escape();
     await h.command("TodoForge: Clear Filter");
+  }
+  if (want("notebook")) {
+    await h.open("sales-forecast.ipynb");
+    await h.wait(2500);
+    await h.escape();
+    await h.shot("12-notebook-dark");
+    await h.command("View: Close Editor");
   }
   if (want("insights")) {
     await h.command("TodoForge: Show Insights");
@@ -196,9 +205,9 @@ const lightSession = async () => {
     await h.wait(1200);
     await h.shot("08-snippet-light");
     await h.escape();
-    await page.keyboard.press("Control+Z");
-    await page.keyboard.press("Control+Z");
-    await page.keyboard.press("Control+Z");
+    await page.keyboard.press(`${MOD}+Z`);
+    await page.keyboard.press(`${MOD}+Z`);
+    await page.keyboard.press(`${MOD}+Z`);
   }
   if (want("walkthrough")) {
     await h.command("TodoForge: Get Started");
@@ -239,7 +248,7 @@ const gifSession = async () => {
     await h.wait(120);
     await grab();
   }
-  await page.keyboard.press("Control+.");
+  await page.keyboard.press(`${MOD}+.`);
   await h.wait(700);
   await grab(10);
   await page.keyboard.press("ArrowDown");
