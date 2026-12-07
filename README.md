@@ -33,6 +33,8 @@
 
 - **Jupyter notebooks.** TODOs in `.ipynb` code and markdown cells show up in the tree (`analysis.ipynb · cell 3:2`), are highlighted in the cell and open the notebook at the right cell and line. Each cell uses its own language's comments; outputs and raw cells are skipped. Hovers, quick fixes and edits from the tree work in cells too.
 
+![A Jupyter notebook with highlighted TODO, FIXME and HACK comments in its cells, listed in the TODO tree by cell](https://raw.githubusercontent.com/onurkarakus/todo-forge/main/media/screenshots/12-notebook-dark.png)
+
 ## New in 1.2.1
 
 - **Changes view.** Renamed or moved files no longer list TODOs that only changed path. Only newly added lines appear.

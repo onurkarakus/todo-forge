@@ -196,6 +196,10 @@ public sealed class CheckoutService
 git(["add", "."]);
 git(["commit", "-q", "-m", "Checkout service skeleton"], ONUR, "2026-10-30T11:00:00+03:00");
 
+write("notebooks/sales-forecast.ipynb", `${JSON.stringify({"cells": [{"cell_type": "markdown", "metadata": {}, "source": ["# Weekly sales forecast\n", "\n", "- [x] pull last quarter's orders\n", "- [ ] compare with the holiday campaign"]}, {"cell_type": "code", "execution_count": 1, "metadata": {}, "outputs": [], "source": ["import pandas as pd\n", "\n", "# TODO(onur, 2026-12-15, !high, #data): read orders from the API export, not the CSV\n", "orders = pd.read_csv(\"orders.csv\", parse_dates=[\"created_at\"])\n", "weekly = orders.resample(\"W\", on=\"created_at\")[\"total\"].sum()"]}, {"cell_type": "code", "execution_count": 2, "metadata": {}, "outputs": [], "source": ["# FIXME(ayse): returns are counted as sales\n", "forecast = weekly.rolling(4).mean().shift(1)\n", "# HACK: skip the outage week until the data team backfills it\n", "forecast = forecast.drop(pd.Timestamp(\"2026-10-12\"))"]}], "metadata": {"kernelspec": {"display_name": "Python 3", "language": "python", "name": "python3"}, "language_info": {"name": "python"}}, "nbformat": 4, "nbformat_minor": 5}, null, 1)}\n`);
+git(["add", "."]);
+git(["commit", "-q", "-m", "Sales forecast notebook"], ONUR, "2026-11-02T10:00:00+03:00");
+
 // Uncommitted work.
 const payment = path.join(target, "web/src/components/CartSummary.vue");
 fs.writeFileSync(
