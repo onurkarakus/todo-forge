@@ -270,7 +270,8 @@ export const createGitContext = (
       const live = liveSets(match, sets);
       return lineIsIn(live.uncommitted, match.line + 1) || (!sets.onBaseBranch && lineIsIn(live.branch, match.line + 1));
     },
-    baseRefOf: (match) => changesFor(match)?.baseRef,
+    // The base branch is per folder, so notebook TODOs (no change info) still report it.
+    baseRefOf: (match) => (match.workspaceFolder ? state.changes.get(match.workspaceFolder)?.baseRef : undefined),
     blameOf: (match) => {
       const cached = blames.get(match.uri);
       if (!cached) {
