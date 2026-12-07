@@ -136,6 +136,13 @@ describe("chat tools", () => {
     assert.equal(findTodo(matches, { ref: "nope.cs:1" }), undefined);
   });
 
+  it("refers to notebook TODOs by cell", () => {
+    const cells = [0, 1, 2].map((cell) => match(1, { id: `c${cell}`, relativePath: "nb/a.ipynb", cell }));
+    assert.equal(refOf(cells[1] as TodoMatch), "nb/a.ipynb · cell 2:2");
+    assert.equal(findTodo(cells, { ref: "a.ipynb · cell 3:2" })?.id, "c2");
+    assert.equal(toRecord(cells[0] as TodoMatch, context).cell, 1);
+  });
+
   it("renders a summary and JSON within the size budget", () => {
     const records = Array.from({ length: 400 }, (_, index) => toRecord(match(index, { text: "y".repeat(150) }), context));
     const text = renderRecords("Found 400 TODOs.", records, 400);

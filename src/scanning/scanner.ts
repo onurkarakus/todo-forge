@@ -1,8 +1,10 @@
+import fs from "node:fs/promises";
 import path from "node:path";
 
-import type { TodoMatch } from "../types";
+import type { SourceLocation, TodoMatch } from "../types";
 import { relativePosix } from "../utils/paths";
-import { buildRgPattern } from "../utils/regexBuilder";
+import { buildRgPattern, type CompiledMatcher } from "../utils/regexBuilder";
+import { isNotebookPath, parseNotebook, scanNotebookCells } from "./notebook";
 import { compileParseOptions, extendMultiline, parseLine, parseLines, type ParseOptions } from "./parseLine";
 import { runRipgrep } from "./ripgrep";
 
@@ -102,7 +104,13 @@ export const scanRoots = async (request: ScanRequest): Promise<ScanOutput> => {
     if (result.error) {
       errors.push(result.error);
     }
+    const notebooks = new Set<string>();
     for (const hit of result.hits) {
+      if (isNotebookPath(hit.path)) {
+        // ripgrep only finds notebooks with a candidate; their JSON lines are parsed per cell below.
+        notebooks.add(hit.path);
+        continue;
+      }
       const location = {
         uri: root.toUri(hit.path),
         relativePath: relativePosix(root.folder, hit.path),
@@ -125,9 +133,36 @@ export const scanRoots = async (request: ScanRequest): Promise<ScanOutput> => {
         await yieldThread();
       }
     }
+    for (const file of notebooks) {
+      const location = { uri: root.toUri(file), relativePath: relativePosix(root.folder, file), workspaceFolder: root.folder };
+      const found = await scanNotebookFile(file, location, compiled.matcher, request.options);
+      if (typeof found === "string") {
+        errors.push(found);
+        continue;
+      }
+      matches.push(...found);
+    }
   }
 
   return { matches, cancelled: false, errors };
+};
+
+/**
+ * Scans one .ipynb file. A file that is not notebook JSON (half-saved, merge conflict) has no TODOs;
+ * a read error comes back as a message so one bad notebook cannot stop a scan.
+ */
+export const scanNotebookFile = async (
+  file: string,
+  location: SourceLocation,
+  matcher: CompiledMatcher,
+  options: ParseOptions,
+): Promise<TodoMatch[] | string> => {
+  try {
+    const cells = parseNotebook(await fs.readFile(file, "utf8"));
+    return cells ? scanNotebookCells(cells, location, matcher, options) : [];
+  } catch (error) {
+    return `Could not read ${location.relativePath}: ${error instanceof Error ? error.message : String(error)}`;
+  }
 };
 
 export const scanText = (

@@ -1,13 +1,13 @@
 import * as vscode from "vscode";
 
+import { documentOf, syntaxPathOf } from "./notebooks";
+
 import { syntaxFor } from "../syntax/languages";
 import { addDays, isIsoDate, resolveRelativeDate, rewriteMetadata, todayIso, type MetaPatch } from "../syntax/metadata";
 import { buildTodoLine, planRemoval } from "../syntax/removal";
 import type { Priority, TodoMatch } from "../types";
 
-const documentFor = async (match: TodoMatch): Promise<vscode.TextDocument> => {
-  return vscode.workspace.openTextDocument(vscode.Uri.parse(match.uri));
-};
+const documentFor = documentOf;
 
 /** The edit that rewrites inline metadata, or undefined if the line changed since the scan. */
 export const metadataEdit = (
@@ -62,12 +62,13 @@ export const applyMetadataToAll = async (
   let attempted = 0;
   const byUri = new Map<string, TodoMatch[]>();
   for (const match of matches) {
-    const list = byUri.get(match.uri) ?? [];
+    const key = match.cell === undefined ? match.uri : `${match.uri}#${match.cell}`;
+    const list = byUri.get(key) ?? [];
     list.push(match);
-    byUri.set(match.uri, list);
+    byUri.set(key, list);
   }
-  for (const [uri, list] of byUri) {
-    const document = await vscode.workspace.openTextDocument(vscode.Uri.parse(uri));
+  for (const list of byUri.values()) {
+    const document = await documentFor(list[0] as TodoMatch);
     const lines = new Set<number>();
     const edits: vscode.TextEdit[] = [];
     for (const match of list) {
@@ -110,7 +111,7 @@ export const removalEdit = (document: vscode.TextDocument, match: TodoMatch): vs
   if (line.text.slice(match.column, match.column + match.tag.length) !== match.tag) {
     return undefined;
   }
-  const plan = planRemoval(line.text, match.column, syntaxFor(document.uri.fsPath));
+  const plan = planRemoval(line.text, match.column, syntaxFor(syntaxPathOf(document)));
   if (!plan) {
     return undefined;
   }
@@ -195,7 +196,7 @@ export const insertTodo = async (
   const lineNumber = editor.selection.active.line;
   const line = document.lineAt(lineNumber);
   const indent = line.text.slice(0, line.firstNonWhitespaceCharacterIndex);
-  const syntax = syntaxFor(document.uri.fsPath) ?? (document.languageId === "markdown" ? undefined : undefined);
+  const syntax = syntaxFor(syntaxPathOf(document)) ?? (document.languageId === "markdown" ? undefined : undefined);
   const ownerPart = owner ? `\${1:${owner.replace(/[$}\\]/g, "")}}` : "${1:owner}";
   const body = `${tag}(${ownerPart}, \${2:${addDays(todayIso(), 7)}}): \${0}`;
   const snippetText =

@@ -78,6 +78,8 @@ export interface TodoMatch {
   kind: MatchKind;
   markdownChecked?: boolean;
   meta?: TodoMeta;
+  /** Cell index in a Jupyter notebook; `line` is then relative to the cell. */
+  cell?: number;
 }
 
 export interface BlameInfo {
@@ -156,4 +158,6 @@ export interface SourceLocation {
   uri: string;
   relativePath: string;
   workspaceFolder?: string;
+  /** Path whose extension picks the comment syntax when it differs from `relativePath` (notebook cells). */
+  syntaxPath?: string;
 }

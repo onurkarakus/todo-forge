@@ -1,11 +1,12 @@
 import type { TodoMatch } from "../types";
 import type { ViewNode } from "./grouping";
+import { whereOf } from "../utils/where";
 
 const walk = (node: ViewNode, depth: number, lines: string[]): void => {
   if (node.kind === "match" && node.match) {
     const match = node.match;
     const box = match.kind === "markdown" && match.markdownChecked ? "x" : " ";
-    lines.push(`${"  ".repeat(Math.max(0, depth - 1))}- [${box}] ${node.label} (${match.relativePath}:${match.line + 1})`);
+    lines.push(`${"  ".repeat(Math.max(0, depth - 1))}- [${box}] ${node.label} (${whereOf(match)})`);
     return;
   }
   if (depth > 0) {
@@ -33,6 +34,7 @@ export const treeToJson = (matches: readonly TodoMatch[]): string => {
     tag: match.tag,
     text: match.text,
     file: match.relativePath,
+    ...(match.cell === undefined ? {} : { cell: match.cell + 1 }),
     line: match.line + 1,
     column: match.column + 1,
     kind: match.kind,

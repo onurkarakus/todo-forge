@@ -2,6 +2,23 @@
 
 All notable changes to TodoForge. Dates are in the Europe/Istanbul time zone.
 
+## [1.4.0] - 2026-12-07
+
+TODOs in Jupyter notebooks.
+
+### Added
+
+- Jupyter notebooks (`.ipynb`). TODOs in code and markdown cells are listed in the tree as `analysis.ipynb · cell 3:2`, highlighted in the cell, and open the notebook at the right cell and line. Each cell uses its own language's comments (Python, R, Julia, SQL, C#, …), markdown cells their checklists. Outputs, raw cells and strings are skipped. Hover cards, quick fixes, completion, CodeLens, next/previous TODO and edits from the tree (snooze, set a date, priority, owner, remove, tick a checklist) work in cells too. An open notebook updates as you type.
+- Chat tools and exports carry the cell (`cell` field, `path · cell n:line` references).
+
+### Changed
+
+- The saved index moved to `index-v2.json` because TODOs can now carry a cell; the first start after the update scans as usual.
+
+### Notes
+
+- Notebook TODOs are not shown in the Changes view, blame or the Problems panel yet: git sees an `.ipynb` as JSON lines, not cell lines. Notebooks above `todoforge.scanning.maxFileSizeKb` (1 MB by default, outputs included) are skipped; raise it or add `**/*.ipynb` to the excludes to opt out.
+
 ## [1.2.1] - 2026-11-22
 
 ### Fixed

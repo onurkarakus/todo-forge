@@ -62,7 +62,8 @@ export const createGitContext = (
   const enabled = (): boolean => allowed() && getSettings().gitEnabled;
 
   const changesFor = (match: TodoMatch): ChangeSets | undefined => {
-    return match.workspaceFolder ? state.changes.get(match.workspaceFolder) : undefined;
+    // Git lines of an .ipynb are JSON lines, not cell lines: notebook TODOs get no change or blame info.
+    return match.workspaceFolder && match.cell === undefined ? state.changes.get(match.workspaceFolder) : undefined;
   };
 
   const filePath = (match: TodoMatch): string => vscode.Uri.parse(match.uri).fsPath;

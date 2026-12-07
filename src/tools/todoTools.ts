@@ -6,6 +6,7 @@
 import { daysUntil } from "../syntax/metadata";
 import { filterByQuery, formatAge, sortMatches, type QueryContext } from "../tree/query";
 import type { BlameInfo, Priority, SortBy, TodoMatch } from "../types";
+import { whereOf } from "../utils/where";
 
 export const TOOL_NAMES = {
   list: "todoforge_listTodos",
@@ -60,6 +61,7 @@ export interface TodoRecord {
   text: string;
   file: string;
   line: number;
+  cell?: number;
   owner?: string;
   due?: string;
   dueIn?: number;
@@ -127,7 +129,7 @@ export const buildToolQuery = (input: ListTodosInput): string => {
 
 const shorten = (value: string, max: number): string => (value.length > max ? `${value.slice(0, max - 1)}…` : value);
 
-export const refOf = (match: TodoMatch): string => `${match.relativePath}:${match.line + 1}`;
+export const refOf = (match: TodoMatch): string => whereOf(match);
 
 export const toRecord = (match: TodoMatch, context: ToolContext, blame?: BlameInfo): TodoRecord => {
   const record: TodoRecord = {
@@ -136,6 +138,7 @@ export const toRecord = (match: TodoMatch, context: ToolContext, blame?: BlameIn
     text: shorten(match.text || match.raw.trim(), LIMITS.textChars),
     file: match.relativePath,
     line: match.line + 1,
+    ...(match.cell === undefined ? {} : { cell: match.cell + 1 }),
   };
   const meta = match.meta;
   if (meta?.owner) {
@@ -212,11 +215,13 @@ export const findTodo = (matches: readonly TodoMatch[], input: GetTodoInput): To
   let file = clean(input.file)?.replace(/\\/g, "/");
   let line = typeof input.line === "number" ? Math.floor(input.line) : undefined;
   const ref = clean(input.ref);
+  let cell: number | undefined;
   if (ref) {
-    const parsed = /^(.*):(\d+)$/.exec(ref.replace(/\\/g, "/"));
+    const parsed = /^(.*?)(?: · cell (\d+))?:(\d+)$/.exec(ref.replace(/\\/g, "/"));
     if (parsed) {
       file = parsed[1];
-      line = Number(parsed[2]);
+      cell = parsed[2] === undefined ? undefined : Number(parsed[2]) - 1;
+      line = Number(parsed[3]);
     } else {
       file = ref;
     }
@@ -226,7 +231,9 @@ export const findTodo = (matches: readonly TodoMatch[], input: GetTodoInput): To
   }
   const wanted = file.replace(/^\.\//, "");
   const inFile = matches.filter(
-    (match) => match.relativePath === wanted || match.relativePath.endsWith(`/${wanted}`) || match.uri.endsWith(`/${wanted}`),
+    (match) =>
+      (match.relativePath === wanted || match.relativePath.endsWith(`/${wanted}`) || match.uri.endsWith(`/${wanted}`)) &&
+      (cell === undefined || match.cell === cell),
   );
   if (inFile.length === 0) {
     return undefined;

@@ -35,6 +35,8 @@ import type { GroupBy, PinnedTodo, ScanMode, SortBy, TodoMatch } from "./types";
 import { errorMessage } from "./utils/errors";
 import { folderGlob } from "./utils/paths";
 import { ticketsOf } from "./utils/tickets";
+import { CELL_SCHEME, cellOf, documentOf, showNotebookMatch } from "./features/notebooks";
+import { whereOf } from "./utils/where";
 
 const MIGRATION_KEY = "todoforge.migrationPrompted";
 
@@ -120,8 +122,12 @@ export const createController = (
     return state.muted.size === 0 ? all : all.filter((match) => !state.isMuted(match));
   };
 
+  /** Matches of a file, or of one notebook cell when `uri` is a cell document. */
   const matchesFor = (uri: string): readonly TodoMatch[] => {
-    const matches = engine.index.getFile(uri);
+    const cell = cellOf(uri);
+    const matches = cell
+      ? engine.index.getFile(cell.notebook).filter((match) => match.cell === cell.cell)
+      : engine.index.getFile(uri);
     return state.muted.size === 0 ? matches : matches.filter((match) => !state.isMuted(match));
   };
 
@@ -326,8 +332,13 @@ export const createController = (
   // ---- helpers -------------------------------------------------------------
 
   const openMatch = async (match: TodoMatch): Promise<void> => {
-    const document = await vscode.workspace.openTextDocument(vscode.Uri.parse(match.uri));
-    const editor = await vscode.window.showTextDocument(document, { preserveFocus: false });
+    const editor =
+      match.cell === undefined
+        ? await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(vscode.Uri.parse(match.uri)), {
+            preserveFocus: false,
+          })
+        : await showNotebookMatch({ ...match, cell: match.cell });
+    const document = editor.document;
     const line = Math.min(match.line, document.lineCount - 1);
     const position = new vscode.Position(line, match.column);
     editor.selection = new vscode.Selection(position, position);
@@ -437,8 +448,8 @@ export const createController = (
   };
 
   const setMarkdownChecked = async (match: TodoMatch, checked: boolean): Promise<void> => {
-    const uri = vscode.Uri.parse(match.uri);
-    const document = await vscode.workspace.openTextDocument(uri);
+    const document = await documentOf(match);
+    const uri = document.uri;
     if (match.line >= document.lineCount) {
       return;
     }
@@ -513,10 +524,11 @@ export const createController = (
       return false;
     }
     const editor = vscode.window.activeTextEditor;
-    if (!editor || editor.document.uri.scheme !== "file" || !root) {
+    const uri = editor ? (cellOf(editor.document.uri.toString())?.notebook ?? editor.document.uri.toString()) : "";
+    if (!uri.startsWith("file:") || !root) {
       return false;
     }
-    const id = findFileNodeId(root, editor.document.uri.toString());
+    const id = findFileNodeId(root, uri);
     const element = id ? provider.findElement(id) : undefined;
     if (!element) {
       return false;
@@ -716,7 +728,7 @@ export const createController = (
     const picked = await vscode.window.showQuickPick(
       matches.map((match) => ({
         label: `${match.tag}: ${match.text || match.raw.trim()}`,
-        description: `${match.relativePath}:${match.line + 1}`,
+        description: whereOf(match),
         detail: match.meta?.due ? `${vscode.l10n.t("Due")}: ${match.meta.due}` : undefined,
         match,
       })),
@@ -737,7 +749,7 @@ export const createController = (
   register("todoforge.copy", async (arg: unknown) => {
     const match = requireMatch(arg);
     if (match) {
-      await vscode.env.clipboard.writeText(`${match.relativePath}:${match.line + 1} ${match.raw.trim()}`);
+      await vscode.env.clipboard.writeText(`${whereOf(match)} ${match.raw.trim()}`);
     }
   });
   register("todoforge.revealInExplorer", (arg: unknown) => {
@@ -1037,7 +1049,7 @@ export const createController = (
     lensSubscription?.dispose();
     lensSubscription = engine.settings.codelensEnabled
       ? vscode.languages.registerCodeLensProvider(
-          { scheme: "file" },
+          [{ scheme: "file" }, { scheme: CELL_SCHEME }],
           createCodeLensProvider(matchesFor, (match) => isPinned(state.pins, match), lensEmitter.event),
         )
       : undefined;
