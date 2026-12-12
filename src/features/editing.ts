@@ -106,7 +106,8 @@ export const removalEdit = (document: vscode.TextDocument, match: TodoMatch): vs
   }
   const line = document.lineAt(match.line);
   if (match.kind === "markdown") {
-    return vscode.TextEdit.delete(line.rangeIncludingLineBreak);
+    // A checklist line has no tag to check, so the whole line must still be the one that was scanned.
+    return line.text === match.raw ? vscode.TextEdit.delete(line.rangeIncludingLineBreak) : undefined;
   }
   if (line.text.slice(match.column, match.column + match.tag.length) !== match.tag) {
     return undefined;

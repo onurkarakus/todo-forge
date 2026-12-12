@@ -175,6 +175,8 @@ const isExplicit = (line: string, end: number): boolean => {
   return /^(?:\([^)]*\))?\s*:|^\(/.test(line.slice(end));
 };
 
+const hasColonAfter = (line: string, end: number): boolean => /^(?:\([^)]*\))?\s*:/.test(line.slice(end));
+
 export const parseLine = (
   line: string,
   lineNumber: number,
@@ -231,6 +233,15 @@ export const parseLine = (
       : commentContextAt(line, index, syntax);
     if (!context.inComment) {
       continue;
+    }
+    if (syntax && !plainText && context.token === undefined && context.blockClose === undefined) {
+      // Nothing but blanks before the tag and no comment token on the line: this may be a line
+      // inside a block comment, or plain code such as "todo.append(item)". Take it only when it
+      // reads as a tag: the exact tag case, or a colon after the tag.
+      const exactCase = rawTag === tag && rawTag === rawTag.toUpperCase();
+      if (!exactCase && !hasColonAfter(line, index + rawTag.length)) {
+        continue;
+      }
     }
     if (!context.direct) {
       // Mid-comment tags ("// fix this TODO later") need the exact tag case or a colon.
@@ -298,15 +309,18 @@ export const parseLines = (
   matcher: CompiledMatcher,
   options: ParseOptions,
 ): TodoMatch[] => {
+  const parsedLines = lines.map((line, offset) => parseLine(line, startLine + offset, location, matcher, options));
+  if (!options.multiline) {
+    return parsedLines.flat();
+  }
   const matches: TodoMatch[] = [];
-  for (let offset = 0; offset < lines.length; offset += 1) {
-    const line = lines[offset] ?? "";
-    const parsed = parseLine(line, startLine + offset, location, matcher, options);
-    if (!options.multiline) {
-      matches.push(...parsed);
-      continue;
+  for (const [offset, parsed] of parsedLines.entries()) {
+    // A continuation stops at the next TODO, as it does for ripgrep's context lines.
+    let end = offset + 1;
+    while (end < lines.length && end <= offset + options.multilineMaxLines && (parsedLines[end] ?? []).length === 0) {
+      end += 1;
     }
-    const following = lines.slice(offset + 1, offset + 1 + options.multilineMaxLines);
+    const following = lines.slice(offset + 1, end);
     matches.push(...parsed.map((match) => extendMultiline(match, following, options.multilineMaxLines)));
   }
   return matches;

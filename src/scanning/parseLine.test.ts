@@ -149,4 +149,43 @@ describe("parseLine", () => {
     assert.equal(found.length, 1);
     assert.equal(found[0]?.text, "first part second part");
   });
+
+  it("does not take code at the start of a line for a TODO", () => {
+    const ignored = [
+      ["    todo.append(item)", "a.py"],
+      ["    bug = find()", "a.py"],
+      ["    Todo(id=1)", "a.py"],
+      ["  todo.done = true;", "a.ts"],
+      ["        Todo item = new Todo();", "A.cs"],
+    ];
+    for (const [line, file] of ignored) {
+      assert.deepEqual(parse(line ?? "", file, { caseSensitive: false }), [], line);
+    }
+    // Lines inside a multi-line comment or docstring still count when the tag is written as a tag.
+    assert.equal(parse("    TODO: refactor", "a.py", { caseSensitive: false })[0]?.text, "refactor");
+    assert.equal(parse("   TODO tidy this up", "A.cs", { caseSensitive: false })[0]?.text, "tidy this up");
+    assert.equal(parse("   todo: lower case with a colon", "A.cs", { caseSensitive: false })[0]?.tag, "TODO");
+  });
+
+  it("does not take an email address for a sub-tag", () => {
+    const [email] = parse("// TODO: email onur@example.com about it");
+    assert.equal(email?.subTag, undefined);
+    assert.equal(email?.text, "email onur@example.com about it");
+    assert.equal(parse("// TODO: @onur check this")[0]?.subTag, "onur");
+    assert.equal(parse("// FIXME@urgent: fix this")[0]?.subTag, "urgent");
+  });
+
+  it("stops a multiline TODO at the next TODO", () => {
+    const parsed = options({ multiline: true });
+    const compiled = compileParseOptions(parsed);
+    const lines = ["// TODO: first", "// FIXME: second", "// more of second"];
+    const found = parseLines(lines, 0, { uri: "file:///w/A.cs", relativePath: "A.cs" }, compiled.matcher, parsed);
+    assert.deepEqual(
+      found.map((match) => [match.line, match.tag, match.text]),
+      [
+        [0, "TODO", "first"],
+        [1, "FIXME", "second more of second"],
+      ],
+    );
+  });
 });

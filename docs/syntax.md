@@ -79,7 +79,7 @@ Until it is converted, a relative value is kept as written: it is not the owner 
 
 ## Sub-tags
 
-`todoforge.general.subTagRegex` (default `(?:#(\d+)|@([\w-]+))`) runs on the text after the tag. The first group becomes the sub-tag, for example `#123` or `@urgent`. Group by **Label or sub-tag** to use it.
+`todoforge.general.subTagRegex` (default `(?:#(\d+)|(?<![\w.-])@([\w-]+))`) runs on the text after the tag. The first group becomes the sub-tag, for example `#123` or `@urgent`. An `@` inside a word, as in `onur@example.com`, is not a sub-tag. Group by **Label or sub-tag** to use it.
 
 ## Markdown checklists
 
@@ -117,6 +117,8 @@ They must be real code, not text in a comment or a string.
 | `//`, `#`, `/* */` | PHP |
 
 `*` continuation lines inside block comments are recognized. See `src/syntax/languages.ts` for the full list.
+
+A tag at the start of a line with no comment token on it, as inside a block comment or docstring, counts only when it is written in capitals (`TODO refactor`) or has a colon (`todo: refactor`). This keeps code such as `todo.append(item)` out of the list.
 
 ## Custom regex
 
