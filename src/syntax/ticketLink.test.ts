@@ -19,6 +19,12 @@ describe("insertIssueNumber", () => {
     assert.equal(insert("// TODO(onur) cache it"), "// TODO(onur) #12 cache it");
   });
 
+  it("keeps an @ sub-tag next to the tag", () => {
+    assert.equal(insert("// FIXME@urgent: fix this", "FIXME"), "// FIXME@urgent: #12 fix this");
+    assert.equal(insert("// TODO @ui-team: align"), "// TODO @ui-team: #12 align");
+    assert.equal(insert("// TODO(onur) @urgent"), "// TODO(onur) @urgent #12");
+  });
+
   it("handles a tag with no text and block comment ends", () => {
     assert.equal(insert("// TODO"), "// TODO #12");
     assert.equal(insert("// TODO: "), "// TODO: #12");
