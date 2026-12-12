@@ -661,7 +661,7 @@
         },
         {
           "command": "todoforge.createGitHubIssue",
-          "when": "viewItem =~ /^(match|markdown|code)(-pinned)?$/",
+          "when": "viewItem =~ /^(match|markdown|code)(-pinned)?(-ticket)?$/",
           "group": "4_copy@1.6"
         },
         {
