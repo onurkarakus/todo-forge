@@ -11,8 +11,8 @@ Target: Large codebases including .NET solutions.
 TodoForge is **editor-only, for individual developers**:
 
 - Offline. No network requests, no telemetry, no account, no sign-in.
-- Local, read-only git only (`diff`, `ls-files`, `merge-base`, `blame`, `check-ignore`). Never fetch or push.
-- No team, CI, CLI, SARIF or issue-tracker features. Say no to them in reviews.
+- Local, read-only git only (`diff`, `ls-files`, `merge-base`, `blame`, `check-ignore`, `config`, `branch -r --contains`). Never fetch or push.
+- No team, CI, CLI or SARIF features. Issue trackers are links only: ticket links and **Create GitHub Issue…** open a URL in the browser, and the user submits there. No issue-tracker API calls, tokens or sync. Say no to them in reviews.
 - AI features stay opt-in (`todoforge.ai.enabled`, default `false`) and only use `vscode.lm`.
 - Chat tools (`features/chatTools`, `tools/todoTools`) stay read-only, return only indexed TODO data (never surrounding code), cap their output, are opt-in (`todoforge.ai.chatTools`, default `false`), and stay off in untrusted workspaces. Feature-detect any `vscode.lm` API newer than the `engines` version.
 
@@ -67,7 +67,7 @@ export const scanWorkspace = async (
   /core           -> engine (scan, watch, live edits), state (pins, mute, views)
   /tree           -> TODO tree and Changes tree providers, grouping, query language, tree diff
   /highlighting   -> palette (theme colors), decorations, comment markers, inline hints, icons
-  /features       -> hover, quick fixes, completion, diagnostics, status bar, insights panel, AI, import
+  /features       -> hover, quick fixes, completion, diagnostics, status bar, insights panel, AI, import, GitHub issue form
   /tools          -> chat tool logic: filters, limits, rendering (pure)
   /pins           -> pin fingerprints and resolution
   /insights       -> insights model and HTML rendering (pure)

@@ -14,6 +14,8 @@
 
 **How do ticket links work?** Set `todoforge.general.ticketUrl`, for example `https://github.com/org/repo/issues/${token}` or `https://jira.example.com/browse/${token}`. Tokens such as `#123`, `FIXME[JIRA-123]` and `PROJ-123` then become links in the hover card and the tree. Clicking one opens your browser. TodoForge does not call any issue tracker API. Raw `https://` URLs in the comment are always clickable.
 
+**Can TodoForge create GitHub issues?** Yes, without a token. **Create GitHub Issue…** (tree or editor right-click menu, quick fixes) opens GitHub's "New issue" form in your browser, filled from the TODO, and you submit it there. Then paste the issue number and TodoForge writes `#42` into the comment. It finds the repository from the folder's `origin` (or `upstream`) GitHub remote, read locally from git config; set `todoforge.github.repository` for anything else. `todoforge.github.project` adds the issue to a GitHub project and `todoforge.github.labels` sets labels. TodoForge does not read issues back or keep them in sync: closing an issue does not change the TODO.
+
 ## Finding TODOs
 
 **A TODO is missing.** Check, in order:

@@ -91,7 +91,8 @@
       "description": "%ext.untrusted%",
       "restrictedConfigurations": [
         "todoforge.regex.custom",
-        "todoforge.git.baseBranch"
+        "todoforge.git.baseBranch",
+        "todoforge.github.repository"
       ]
     },
     "virtualWorkspaces": {
@@ -287,6 +288,12 @@
         "title": "%command.openTicket%",
         "category": "TodoForge",
         "icon": "$(link-external)"
+      },
+      {
+        "command": "todoforge.createGitHubIssue",
+        "title": "%command.createGitHubIssue%",
+        "category": "TodoForge",
+        "icon": "$(github)"
       },
       {
         "command": "todoforge.revealInExplorer",
@@ -653,6 +660,11 @@
           "group": "4_copy@1.5"
         },
         {
+          "command": "todoforge.createGitHubIssue",
+          "when": "viewItem =~ /^(match|markdown|code)(-pinned)?$/",
+          "group": "4_copy@1.6"
+        },
+        {
           "command": "todoforge.revealInExplorer",
           "when": "viewItem =~ /^(match|markdown|code|file)/",
           "group": "4_copy@2"
@@ -712,6 +724,10 @@
         {
           "command": "todoforge.revealInTree",
           "group": "2_state@2"
+        },
+        {
+          "command": "todoforge.createGitHubIssue",
+          "group": "2_state@3"
         },
         {
           "command": "todoforge.ai.explain",
@@ -783,6 +799,10 @@
         {
           "command": "todoforge.toggleCurrentFile",
           "when": "false"
+        },
+        {
+          "command": "todoforge.createGitHubIssue",
+          "when": "todoforge.cursorOnTodo"
         }
       ]
     },
@@ -1839,6 +1859,32 @@
           "default": false,
           "markdownDescription": "%config.ai.chatTools%",
           "order": 41
+        },
+        "todoforge.github.repository": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "%config.github.repository%",
+          "order": 43,
+          "scope": "resource"
+        },
+        "todoforge.github.labels": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "markdownDescription": "%config.github.labels%",
+          "order": 44,
+          "scope": "resource"
+        },
+        "todoforge.github.project": {
+          "type": "string",
+          "default": "",
+          "pattern": "^$|^[^/\\s]+/\\d+$",
+          "patternErrorMessage": "%config.github.project.pattern%",
+          "markdownDescription": "%config.github.project%",
+          "order": 45,
+          "scope": "resource"
         },
         "todoforge.migrateFromTodoTree": {
           "type": "boolean",

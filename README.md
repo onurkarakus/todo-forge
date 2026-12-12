@@ -143,6 +143,14 @@ Ask “which overdue TODOs are mine?”, “what TODOs did I add on this branch?
 
 The tools read the index TodoForge already has. They never read surrounding code and make no network request. They run only when you chat and the model calls them, and VS Code shows each call. They are off in untrusted workspaces. Without Copilot or another chat extension, or on VS Code older than 1.95, nothing changes.
 
+### Turn a TODO into a GitHub issue
+
+Right-click a TODO in the tree, or put the cursor on one and press `Ctrl+.`, and pick **Create GitHub Issue…**. Your browser opens GitHub's "New issue" form for the folder's GitHub remote, already filled in: the TODO as the title, and a permalink to the line plus its owner, due date, priority and labels in the body. Select several TODOs in the tree to get one issue with a task list.
+
+Review the form and submit it on GitHub. Back in VS Code, paste the new issue number and TodoForge writes it into the comment (`// TODO: #42 cache the lookup`), so the TODO links to its issue from then on.
+
+TodoForge sends nothing itself and needs no sign-in or token: GitHub fills the form from the link. Set `todoforge.github.repository` for another repository or GitHub Enterprise, `todoforge.github.labels` for labels, and `todoforge.github.project` (such as `octo-org/1`) to add each issue to a GitHub project.
+
 ### Explain a TODO with AI
 
 Turn on `todoforge.ai.enabled`, then right-click a TODO in the tree, or put the cursor on a TODO and open **TodoForge** in the editor's right-click menu, and pick **Explain TODO with AI…** (also in the Command Palette). The first time, TodoForge asks for your consent. It then sends the TODO and up to 40 lines around it to a chat model you already have in VS Code, such as GitHub Copilot (you pick one if there are several). The answer streams into a Markdown tab beside your code: what the TODO asks for, a short plan, a code sketch and open questions. Off by default and off in untrusted workspaces.
@@ -174,6 +182,7 @@ The walkthrough opens from **TodoForge: Get Started**. If you already have tags,
 | Import Settings… | Command Palette, tree menu |
 | Copy View as Markdown Checklist / Export View as Markdown… or JSON… | Command Palette, tree menu |
 | Open Ticket | hover, tree menu |
+| Create GitHub Issue… | tree and editor right-click menu, quick fixes, Command Palette |
 | Explain TODO with AI… | tree and editor right-click menu, Command Palette, after you opt in |
 
 ## Settings
@@ -207,12 +216,14 @@ The defaults are meant to be left alone. The ones people change most:
 | `todoforge.git.baseBranch` | `""` | Branch for “This branch”; empty detects it. |
 | `todoforge.ai.enabled` | `false` | Opt in to Explain TODO with AI. |
 | `todoforge.ai.chatTools` | `false` | Opt in to the Copilot Chat tools (`#todos`, `#todoChanges`, `#todo`). |
+| `todoforge.github.repository` | `""` | Repository for **Create GitHub Issue…**; empty uses the folder's GitHub remote. |
+| `todoforge.github.project` | `""` | Add new issues to this GitHub project, such as `octo-org/1`. |
 
-All 50 settings are listed in the Settings editor under **TodoForge** (**TodoForge: Open Settings**).
+All 53 settings are listed in the Settings editor under **TodoForge** (**TodoForge: Open Settings**).
 
 ## Privacy
 
-- **No network.** TodoForge makes no HTTP requests. Scanning uses the bundled ripgrep; git features run local, read-only git commands. Ticket links and raw URLs open in your browser only when you click them.
+- **No network.** TodoForge makes no HTTP requests. Scanning uses the bundled ripgrep; git features run local, read-only git commands. Ticket links, raw URLs and the GitHub issue form open in your browser only when you click them; nothing is sent until you submit the form on GitHub yourself.
 - **No telemetry, no account, no sign-in.**
 - **Your data stays in VS Code.** Pins, muted TODOs and saved views live in VS Code's workspace and global state. The last scan result (TODO lines and their metadata, at most 20,000 TODOs) is kept in VS Code's storage for this workspace so the tree opens instantly; it is never written to your repo. Nothing is written to your repo unless you edit a TODO (snooze, set a date, remove) or export a view.
 - **AI is opt-in.** With `todoforge.ai.enabled` on, **Explain TODO with AI** asks for consent once, then sends only the TODO and nearby lines to a chat model you already have in VS Code (for example GitHub Copilot). Off by default, and off in untrusted workspaces.
