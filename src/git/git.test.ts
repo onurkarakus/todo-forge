@@ -7,7 +7,17 @@ import { after, before, describe, it } from "mocha";
 
 import { lineRanges, parseBlame } from "./blameParse";
 import { parseAddedLines } from "./diffParse";
-import { blameLines, changeSets, createGitRunner, ignoredPaths, lineIsIn, resolveBaseRef, userIdentity } from "./gitService";
+import {
+  blameLines,
+  changeSets,
+  createGitRunner,
+  ignoredPaths,
+  isOnRemoteBranch,
+  lineIsIn,
+  remoteConfig,
+  resolveBaseRef,
+  userIdentity,
+} from "./gitService";
 
 describe("git parsers", () => {
   it("reads added lines from a zero-context diff", () => {
@@ -168,6 +178,22 @@ describe("gitService on a temporary repository", () => {
     assert.ok(!lineIsIn(sets?.branch.get(file), 2));
     assert.equal(sets?.onBaseBranch, false);
     assert.equal(sets?.baseRef, "main");
+  });
+
+  it("reads remotes and whether a commit is on a remote-tracking branch, offline", async () => {
+    git("remote", "add", "origin", "git@github.com:octo-org/octo-repo.git");
+    const mainSha = git("rev-parse", "main").trim();
+    const headSha = git("rev-parse", "HEAD").trim();
+    git("update-ref", "refs/remotes/origin/main", mainSha);
+    try {
+      assert.deepEqual(await remoteConfig(runner, repo), [{ name: "origin", url: "git@github.com:octo-org/octo-repo.git" }]);
+      assert.equal(await isOnRemoteBranch(runner, repo, mainSha), true);
+      assert.equal(await isOnRemoteBranch(runner, repo, headSha), false);
+      assert.equal(await isOnRemoteBranch(runner, repo, "--all"), false);
+    } finally {
+      git("update-ref", "-d", "refs/remotes/origin/main");
+      git("remote", "remove", "origin");
+    }
   });
 
   it("returns nothing outside a repository", async () => {

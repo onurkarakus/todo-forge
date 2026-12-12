@@ -139,3 +139,9 @@ They must sit in a comment, just like tags. A comment such as `// ! TODO: fix th
 
 After a tag, `#123`, `[JIRA-123]` or a bare `PROJ-123` can be turned into a link with `todoforge.general.ticketUrl`. The template accepts `${token}` (the id), `${subTag}` (as written) and `${tag}`. Clicking the link opens the browser; nothing is fetched in the background.
 
+**Create GitHub Issue…** writes the new issue number right after the tag and its metadata, where it is read as the sub-tag:
+
+```ts
+// TODO(onur, !high): cache the lookup   →   // TODO(onur, !high): #42 cache the lookup
+```
+

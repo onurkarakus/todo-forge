@@ -2,6 +2,13 @@
 
 All notable changes to TodoForge. Dates are in the Europe/Istanbul time zone.
 
+## [Unreleased]
+
+### Added
+
+- **Create GitHub Issue…** in the tree and editor right-click menus, the quick fixes and the Command Palette. It opens GitHub's "New issue" form in your browser, filled from the TODO: the text as the title, and a permalink to the line, owner, due date, priority and labels in the body. Several TODOs selected in the tree become one issue with a task list. After you submit it, paste the issue number and TodoForge writes `#42` into the comment, and offers to set `todoforge.general.ticketUrl` so issue numbers become links. No sign-in or token: TodoForge only opens the link (#2).
+- `todoforge.github.repository` (default: the folder's `origin` or `upstream` GitHub remote; set it for GitHub Enterprise), `todoforge.github.labels` and `todoforge.github.project` (`owner/number`, adds the issue to a GitHub project).
+
 ## [1.4.0] - 2026-12-07
 
 TODOs in Jupyter notebooks.

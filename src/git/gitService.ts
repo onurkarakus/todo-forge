@@ -3,6 +3,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 
 import type { BlameInfo } from "../types";
+import { parseRemoteConfig, type GitRemote } from "../utils/github";
 import { toPosixPath } from "../utils/paths";
 import { lineRanges, parseBlame } from "./blameParse";
 import { parseAddedLines } from "./diffParse";
@@ -91,6 +92,21 @@ export const repoInfo = async (runner: GitRunner, folder: string): Promise<RepoI
   const head = (await tryRun(runner, folder, ["rev-parse", "--verify", "--quiet", "HEAD"]))?.trim() || undefined;
   const branch = (await tryRun(runner, folder, ["symbolic-ref", "--quiet", "--short", "HEAD"]))?.trim() || undefined;
   return { root: path.resolve(root), head, branch };
+};
+
+/** The configured remotes (`git config --get-regexp`), read locally; nothing is contacted. */
+export const remoteConfig = async (runner: GitRunner, folder: string): Promise<GitRemote[]> => {
+  const output = await tryRun(runner, folder, ["config", "--get-regexp", "^remote\\..*\\.url$"]);
+  return output ? parseRemoteConfig(output) : [];
+};
+
+/** Whether a local remote-tracking branch already contains this commit, so a link to it works on the host. */
+export const isOnRemoteBranch = async (runner: GitRunner, folder: string, sha: string): Promise<boolean> => {
+  if (!/^[0-9a-f]{7,64}$/i.test(sha)) {
+    return false;
+  }
+  const output = await tryRun(runner, folder, ["branch", "-r", "--contains", sha, "--format=%(refname)"]);
+  return Boolean(output?.trim());
 };
 
 export const userIdentity = async (
