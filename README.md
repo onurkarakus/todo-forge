@@ -29,24 +29,16 @@
 - **Act from the line.** Hover a TODO for who wrote it and when, then Snooze, set a date, set a priority, pin or remove it with one click or **Ctrl+.**
 - **Private by design.** Nothing leaves your machine. No sign-in, no telemetry, no network calls. AI help and the Copilot chat tools are off unless you turn them on.
 
-## New in 1.4
+## Install
 
-- **Jupyter notebooks.** TODOs in `.ipynb` code and markdown cells show up in the tree (`analysis.ipynb · cell 3:2`), are highlighted in the cell and open the notebook at the right cell and line. Each cell uses its own language's comments; outputs and raw cells are skipped. Hovers, quick fixes and edits from the tree work in cells too.
+- **VS Code:** get it from the [Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=onurkarakus.todoforge), or press `Ctrl+P` and run `ext install onurkarakus.todoforge`.
+- **Cursor, VSCodium and other editors that use Open VSX:** get it from [Open VSX](https://open-vsx.org/extension/onurkarakus/todoforge), or search for **TodoForge** in the Extensions view.
 
-![A Jupyter notebook with highlighted TODO, FIXME and HACK comments in its cells, listed in the TODO tree by cell](https://raw.githubusercontent.com/onurkarakus/todo-forge/main/media/screenshots/12-notebook-dark.png)
+Open a folder and the TODO tree fills in. Coming from another TODO or comment-highlighting extension? **TodoForge: Import Settings** brings your tags, excludes and colors over. See the [migration guide](https://github.com/onurkarakus/todo-forge/blob/main/docs/migration-from-todo-tree.md).
 
-## New in 1.2.1
+## What's new
 
-- **Changes view.** Renamed or moved files no longer list TODOs that only changed path. Only newly added lines appear.
-
-## New in 1.2
-
-- **Relative due dates.** Write `TODO(me, +7d)`, `+2w`, `+1m`, `tomorrow` or `friday` and pick the completion, or use the **Convert +7d to 2026-11-28** quick fix. The comment always gets a fixed ISO date, so it means the same thing next week.
-- **Bulk actions in the tree.** Select several TODOs with `Ctrl`/`Shift` (`Cmd`/`Shift` on macOS) and snooze, set a due date or priority, assign to yourself or to someone else, pin, unpin or mute them all at once. Edits to files are one undo step.
-- **Instant tree after a reload.** The last scan is saved in VS Code's storage for this workspace and shown right away when the window opens; a fresh scan then runs in the background.
-- **Smoother updates.** When a file changes, only the changed rows of the tree are redrawn, so the selection and scroll position stay put.
-- **Smaller download.** The Marketplace and Open VSX now serve a package built for your platform with only its own ripgrep binary: about 2–3 MB instead of about 15 MB.
-- **Faster multi-root scans.** Workspace folders are scanned in parallel (three at a time).
+**1.4** finds TODOs in Jupyter notebooks, cell by cell. Every release is in the [changelog](https://github.com/onurkarakus/todo-forge/blob/main/CHANGELOG.md).
 
 ## Features
 
@@ -64,6 +56,8 @@
 - **Mute** a TODO you never want to see again in this workspace.
 - **Select many** with `Ctrl`/`Shift`-click and snooze, set a date or priority, assign, pin, unpin or mute them in one go.
 - Opens instantly after a reload with the last scan, then refreshes in the background. Only changed rows are redrawn, so your selection and scroll position stay where they were.
+
+![A Jupyter notebook with highlighted TODO, FIXME and HACK comments in its cells, listed in the TODO tree by cell](https://raw.githubusercontent.com/onurkarakus/todo-forge/main/media/screenshots/12-notebook-dark.png)
 
 ### Highlights that follow your theme
 
@@ -240,7 +234,7 @@ See [SECURITY.md](https://github.com/onurkarakus/todo-forge/blob/main/SECURITY.m
 
 **My TODO is not found.** Check that it is in a comment, that the tag is in `todoforge.general.tags`, and that the file is not excluded (`.gitignore`, `files.exclude`, `todoforge.scanning.excludeGlobs`). Strict tags (`NOTE`, `BUG`, …) need a `:` or `(`. The **TodoForge** channel in the Output panel has the details.
 
-**How fast is it?** Activation does not wait for the scan, and after a reload the tree shows the saved index within a few dozen milliseconds. On a 20,000-file test repo a full scan takes about 55–80 ms and one changed file about 7–10 ms. Four workspace folders of 5,000 files each scan in about 50 ms instead of about 77 ms one by one. Details in [docs/perf-notes.md](https://github.com/onurkarakus/todo-forge/blob/main/docs/perf-notes.md).
+**How fast is it?** Activation does not wait for the scan, and after a reload the tree shows the saved index within a few dozen milliseconds. On a 20,000-file test repo a full scan takes about 55–80 ms and one changed file about 7–10 ms. Four workspace folders of 5,000 files each scan in about 50 ms instead of about 77 ms one by one. The Marketplace and Open VSX serve a package built for your platform, about 2–3 MB. Details in [docs/perf-notes.md](https://github.com/onurkarakus/todo-forge/blob/main/docs/perf-notes.md).
 
 **Does it support Remote SSH, WSL, Dev Containers and Codespaces?** Yes, it runs where your files are. It does not support virtual workspaces (such as vscode.dev with a GitHub repo) because it needs ripgrep and git.
 
