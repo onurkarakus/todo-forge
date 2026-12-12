@@ -10,6 +10,7 @@ import { aiAvailable, explainTodo } from "./features/ai";
 import { registerChatTools } from "./features/chatTools";
 import { setCheckboxLine } from "./features/checkbox";
 import { registerCodeActions } from "./features/codeActions";
+import { createGitHubIssue } from "./features/githubIssue";
 import { registerCompletion } from "./features/completion";
 import { createProblems } from "./features/diagnostics";
 import { applyMetadataToAll, insertTodo, pickDueDate, pickPriority, relativeDateEdits, removeTodo } from "./features/editing";
@@ -1008,6 +1009,12 @@ export const createController = (
       return;
     }
     await vscode.env.openExternal(vscode.Uri.parse(url));
+  });
+  register("todoforge.createGitHubIssue", async (arg: unknown, selection: unknown) => {
+    const matches = matchesFromArgs(arg, selection);
+    if (matches.length > 0) {
+      await createGitHubIssue({ git, ticketUrl: () => engine.settings.ticketUrl }, matches);
+    }
   });
   register("todoforge.exportJson", () => saveExport(treeToJson(visible), "json"));
   register("todoforge.ai.explain", async (arg: unknown) => {

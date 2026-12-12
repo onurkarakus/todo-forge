@@ -31,12 +31,12 @@ file watcher / editor edits ──► core/engine ──┤  index of TodoMatch 
 | Folder | Role | VS Code API |
 | --- | --- | --- |
 | `scanning/` | ripgrep runner (roots in parallel), `parseLine`, path filter (picomatch), index store, saved index (`indexCache`), line shifting on edits | no (except `rgPath` file lookup) |
-| `syntax/` | comment syntax for 70+ file types, comment-context detection, inline metadata `TODO(owner, date, !prio, #label)`, relative dates (`+7d`, `friday`), TODO removal plans | no |
-| `git/` | `diffParse`, `blameParse` (pure); `gitService` runs `git` with safe flags; `gitContext` caches change sets and blame and watches `.git/HEAD` | `gitContext` only |
+| `syntax/` | comment syntax for 70+ file types, comment-context detection, inline metadata `TODO(owner, date, !prio, #label)`, relative dates (`+7d`, `friday`), TODO removal plans, `ticketLink` (writes `#42` into a TODO) | no |
+| `git/` | `diffParse`, `blameParse` (pure); `gitService` runs `git` with safe flags; `gitContext` caches change sets and blame, watches `.git/HEAD` and reads remotes for issue links | `gitContext` only |
 | `core/` | `engine` (scan, watch, debounce, multi-root, scan modes, progress on the view), `state` (pins, mute in workspace state; saved views in global state) | yes |
 | `tree/` | `query` (filter language), `grouping`, `elements`, `treeDiff` (which rows changed), providers for the TODO tree and Changes view, export | providers only |
 | `highlighting/` | `palette` (built-in tag colors per theme, contributed colors), `commentMarkers` (Better Comments-style decorations, pure), `hints`, `decorationFactory`, `highlighter` | yes (except `commentMarkers`, `rangePlan`, `palette`, `hints`) |
-| `features/` | hover card, code actions, completion, diagnostics, status bar, insights panel, AI, import settings, editing helpers, checkbox toggle | yes |
+| `features/` | hover card, code actions, completion, diagnostics, status bar, insights panel, AI, import settings, editing helpers, checkbox toggle, `githubIssue` (opens the filled GitHub issue form with `utils/github`, links the issue number back) | yes |
 | `tools/` | `todoTools`: input → query, filters, records and size-capped rendering for the chat tools | no |
 | `pins/` | fingerprints that survive line moves, resolution, ordering | no |
 | `insights/` | `model` (counts, ages, lists) and `render` (CSP HTML) | no |

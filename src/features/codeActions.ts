@@ -96,5 +96,8 @@ const actionsFor = (document: vscode.TextDocument, match: TodoMatch, services: S
       : withCommand(vscode.l10n.t("Pin {0} in TodoForge", label), "todoforge.pin", [match.id]),
   );
   actions.push(withCommand(vscode.l10n.t("Mute {0} in this workspace", label), "todoforge.mute", [match.id]));
+  if (match.kind === "tag" && !/#\d+\b/.test(match.raw.slice(match.column))) {
+    actions.push(withCommand(vscode.l10n.t("Create GitHub issue from {0}…", label), "todoforge.createGitHubIssue", [match.id]));
+  }
   return actions.filter((action): action is vscode.CodeAction => action !== undefined);
 };

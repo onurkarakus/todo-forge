@@ -1,3 +1,5 @@
+import path from "node:path";
+
 import * as vscode from "vscode";
 
 import { logInfo } from "../logger";
@@ -8,11 +10,25 @@ import {
   changeSets,
   createGitRunner,
   fileStamp,
+  isOnRemoteBranch,
   lineIsIn,
+  remoteConfig,
+  repoInfo,
   userIdentity,
   type ChangeSets,
 } from "./gitService";
 import { createEditLog, mapLineSet, type LineSet } from "./lineMap";
+import type { GitRemote } from "../utils/github";
+import { toPosixPath } from "../utils/paths";
+
+/** Local facts for linking a TODO from a GitHub issue. */
+export interface IssueFacts {
+  remotes: GitRemote[];
+  /** Path from the repository root, with `/` separators. */
+  relativePath: string;
+  /** HEAD, when the TODO's file is unchanged since it and a remote-tracking branch contains it. */
+  commit?: string;
+}
 
 export interface GitState {
   /** Folder path to change sets; missing when the folder is not a repository. */
@@ -31,6 +47,8 @@ export interface GitContext {
   /** Blames the lines of these matches that are not cached yet. */
   ensureBlame: (matches: readonly TodoMatch[], token?: vscode.CancellationToken) => Promise<void>;
   blameOne: (match: TodoMatch) => Promise<BlameInfo | undefined>;
+  /** Remotes, repository path and a linkable commit per TODO id. Empty when git is off. */
+  issueFacts: (matches: readonly TodoMatch[]) => Promise<Map<string, IssueFacts>>;
   refreshChanges: () => Promise<void>;
   onDidChange: vscode.Event<void>;
   dispose: () => void;
@@ -288,6 +306,62 @@ export const createGitContext = (
       await ensureBlame([match]);
       const cached = blames.get(match.uri);
       return cached?.lines.get(match.line + 1);
+    },
+    issueFacts: async (matches) => {
+      const result = new Map<string, IssueFacts>();
+      if (!enabled()) {
+        return result;
+      }
+      const repos = new Map<string, Promise<{ root: string; remotes: GitRemote[]; pushedHead?: string } | undefined>>();
+      const repoOf = (dir: string): Promise<{ root: string; remotes: GitRemote[]; pushedHead?: string } | undefined> => {
+        let pending = repos.get(dir);
+        if (!pending) {
+          pending = (async () => {
+            const info = await repoInfo(runner, dir);
+            if (!info) {
+              return undefined;
+            }
+            const remotes = await remoteConfig(runner, info.root);
+            const pushed = info.head ? await isOnRemoteBranch(runner, info.root, info.head) : false;
+            return { root: info.root, remotes, pushedHead: pushed ? info.head : undefined };
+          })();
+          repos.set(dir, pending);
+        }
+        return pending;
+      };
+      // Only a file that is committed and unchanged since HEAD has the same line numbers on the host.
+      const clean = new Map<string, Promise<boolean>>();
+      const sameAsHead = (root: string, relative: string): Promise<boolean> => {
+        const key = `${root}\0${relative}`;
+        let pending = clean.get(key);
+        if (!pending) {
+          pending = (async () => {
+            try {
+              await runner.run(root, ["cat-file", "-e", `HEAD:${relative}`]);
+              await runner.run(root, ["diff", "--quiet", "--no-ext-diff", "--no-textconv", "HEAD", "--", relative]);
+              return true;
+            } catch {
+              return false;
+            }
+          })();
+          clean.set(key, pending);
+        }
+        return pending;
+      };
+      for (const match of matches) {
+        const file = filePath(match);
+        const repo = await repoOf(path.dirname(file));
+        if (!repo) {
+          continue;
+        }
+        const relativePath = toPosixPath(path.relative(repo.root, file));
+        const unsaved =
+          vscode.workspace.textDocuments.some((document) => document.uri.toString() === match.uri && document.isDirty) ||
+          vscode.workspace.notebookDocuments.some((notebook) => notebook.uri.toString() === match.uri && notebook.isDirty);
+        const commit = repo.pushedHead && !unsaved && (await sameAsHead(repo.root, relativePath)) ? repo.pushedHead : undefined;
+        result.set(match.id, { remotes: repo.remotes, relativePath, commit });
+      }
+      return result;
     },
     refreshChanges: () => {
       refreshing = refreshChanges().finally(() => {
