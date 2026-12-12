@@ -79,7 +79,7 @@ Until it is converted, a relative value is kept as written: it is not the owner 
 
 ## Sub-tags
 
-`todoforge.general.subTagRegex` (default `(?:#(\d+)|@([\w-]+))`) runs on the text after the tag. The first group becomes the sub-tag, for example `#123` or `@urgent`. Group by **Label or sub-tag** to use it.
+`todoforge.general.subTagRegex` (default `(?:#(\d+)|(?<![\w.-])@([\w-]+))`) runs on the text after the tag. The first group becomes the sub-tag, for example `#123` or `@urgent`. An `@` inside a word, as in `onur@example.com`, is not a sub-tag. Group by **Label or sub-tag** to use it.
 
 ## Markdown checklists
 

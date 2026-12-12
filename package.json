@@ -1346,7 +1346,7 @@
         },
         "todoforge.general.subTagRegex": {
           "type": "string",
-          "default": "(?:#(\\d+)|@([\\w-]+))",
+          "default": "(?:#(\\d+)|(?<![\\w.-])@([\\w-]+))",
           "markdownDescription": "%config.general.subTagRegex%",
           "order": 5
         },
