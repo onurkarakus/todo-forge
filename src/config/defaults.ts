@@ -44,7 +44,8 @@ export const DEFAULT_EXCLUDE_GLOBS: readonly string[] = [
   "**/*.min.*",
 ];
 
-export const DEFAULT_SUBTAG_REGEX = "(?:#(\\d+)|@([\\w-]+))";
+/** `#123` or `@name`; an `@` inside a word, as in an email address, is not a sub-tag. */
+export const DEFAULT_SUBTAG_REGEX = "(?:#(\\d+)|(?<![\\w.-])@([\\w-]+))";
 
 export const DEFAULT_LABEL_FORMAT = "${tag}: ${text}";
 

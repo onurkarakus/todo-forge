@@ -454,7 +454,7 @@ export const createController = (
       return;
     }
     const line = document.lineAt(match.line);
-    const next = setCheckboxLine(line.text, checked);
+    const next = line.text === match.raw ? setCheckboxLine(line.text, checked) : undefined;
     if (!next) {
       void vscode.window.showWarningMessage(vscode.l10n.t("TodoForge could not update that checklist item."));
       return;

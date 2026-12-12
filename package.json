@@ -589,37 +589,37 @@
       "view/item/context": [
         {
           "command": "todoforge.pin",
-          "when": "view == todoforge.tree && viewItem =~ /^(match|markdown|code)$/",
+          "when": "view == todoforge.tree && viewItem =~ /^(match|markdown|code)(-ticket)?$/",
           "group": "inline@1"
         },
         {
           "command": "todoforge.unpin",
-          "when": "view == todoforge.tree && viewItem =~ /^(pin|pin-missing)$|-pinned$/",
+          "when": "view == todoforge.tree && viewItem =~ /^(pin|pin-missing|pin-ticket)$|-pinned(-ticket)?$/",
           "group": "inline@1"
         },
         {
           "command": "todoforge.snooze",
-          "when": "viewItem =~ /^match(-pinned)?$/",
+          "when": "viewItem =~ /^match(-pinned)?(-ticket)?$/",
           "group": "1_edit@1"
         },
         {
           "command": "todoforge.setDueDate",
-          "when": "viewItem =~ /^match(-pinned)?$/",
+          "when": "viewItem =~ /^match(-pinned)?(-ticket)?$/",
           "group": "1_edit@2"
         },
         {
           "command": "todoforge.setPriority",
-          "when": "viewItem =~ /^match(-pinned)?$/",
+          "when": "viewItem =~ /^match(-pinned)?(-ticket)?$/",
           "group": "1_edit@3"
         },
         {
           "command": "todoforge.assignToMe",
-          "when": "viewItem =~ /^match(-pinned)?$/",
+          "when": "viewItem =~ /^match(-pinned)?(-ticket)?$/",
           "group": "1_edit@4"
         },
         {
           "command": "todoforge.assignOwner",
-          "when": "viewItem =~ /^match(-pinned)?$/",
+          "when": "viewItem =~ /^match(-pinned)?(-ticket)?$/",
           "group": "1_edit@4.5"
         },
         {
@@ -629,7 +629,7 @@
         },
         {
           "command": "todoforge.ai.explain",
-          "when": "config.todoforge.ai.enabled && viewItem =~ /^match(-pinned)?$/",
+          "when": "config.todoforge.ai.enabled && viewItem =~ /^match(-pinned)?(-ticket)?$/",
           "group": "2_ai@1"
         },
         {
@@ -639,12 +639,12 @@
         },
         {
           "command": "todoforge.mute",
-          "when": "viewItem =~ /^(match|markdown|code)(-pinned)?$/",
+          "when": "viewItem =~ /^(match|markdown|code)(-pinned)?(-ticket)?$/",
           "group": "3_state@2"
         },
         {
           "command": "todoforge.copy",
-          "when": "viewItem =~ /^(match|markdown|code)(-pinned)?$/",
+          "when": "viewItem =~ /^(match|markdown|code)(-pinned)?(-ticket)?$/",
           "group": "4_copy@1"
         },
         {
@@ -659,7 +659,7 @@
         },
         {
           "command": "todoforge.removeTodo",
-          "when": "viewItem =~ /^(match|markdown)(-pinned)?$/",
+          "when": "viewItem =~ /^(match|markdown)(-pinned)?(-ticket)?$/",
           "group": "9_remove@1"
         },
         {
@@ -1346,7 +1346,7 @@
         },
         "todoforge.general.subTagRegex": {
           "type": "string",
-          "default": "(?:#(\\d+)|@([\\w-]+))",
+          "default": "(?:#(\\d+)|(?<![\\w.-])@([\\w-]+))",
           "markdownDescription": "%config.general.subTagRegex%",
           "order": 5
         },

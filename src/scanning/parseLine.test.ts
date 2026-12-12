@@ -149,4 +149,26 @@ describe("parseLine", () => {
     assert.equal(found.length, 1);
     assert.equal(found[0]?.text, "first part second part");
   });
+
+  it("does not take an email address for a sub-tag", () => {
+    const [email] = parse("// TODO: email onur@example.com about it");
+    assert.equal(email?.subTag, undefined);
+    assert.equal(email?.text, "email onur@example.com about it");
+    assert.equal(parse("// TODO: @onur check this")[0]?.subTag, "onur");
+    assert.equal(parse("// FIXME@urgent: fix this")[0]?.subTag, "urgent");
+  });
+
+  it("stops a multiline TODO at the next TODO", () => {
+    const parsed = options({ multiline: true });
+    const compiled = compileParseOptions(parsed);
+    const lines = ["// TODO: first", "// FIXME: second", "// more of second"];
+    const found = parseLines(lines, 0, { uri: "file:///w/A.cs", relativePath: "A.cs" }, compiled.matcher, parsed);
+    assert.deepEqual(
+      found.map((match) => [match.line, match.tag, match.text]),
+      [
+        [0, "TODO", "first"],
+        [1, "FIXME", "second more of second"],
+      ],
+    );
+  });
 });

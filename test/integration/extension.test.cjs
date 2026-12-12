@@ -247,6 +247,27 @@ describe("TodoForge in VS Code", function () {
     await waitFor(() => !api.all().some((match) => match.text === "typed live"), "undo");
   });
 
+  it("leaves a checklist alone when the item moved since the scan", async () => {
+    const item = api.all().find((match) => match.kind === "markdown" && match.text === "write docs");
+    assert.ok(item, "checklist item is indexed");
+    const uri = vscode.Uri.parse(item.uri);
+    const before = (await vscode.workspace.openTextDocument(uri)).getText();
+    // A tree item from before the file changed: its line now holds another item.
+    const stale = { type: "pin", match: { ...item, line: item.line + 1 } };
+    await vscode.commands.executeCommand("todoforge.removeTodo", stale);
+    await vscode.commands.executeCommand("todoforge.toggleMarkdown", stale);
+    const document = await vscode.workspace.openTextDocument(uri);
+    try {
+      assert.equal(document.getText(), before);
+      assert.equal(document.isDirty, false);
+    } finally {
+      if (document.isDirty) {
+        await vscode.window.showTextDocument(document);
+        await vscode.commands.executeCommand("workbench.action.files.revert");
+      }
+    }
+  });
+
   describe("Jupyter notebooks", () => {
     const notebookUri = () => vscode.Uri.file(path.join(workspace, "notebooks", "analysis.ipynb"));
     const inNotebook = () => api.all().filter((match) => match.relativePath === "notebooks/analysis.ipynb");
