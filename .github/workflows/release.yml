@@ -1,0 +1,154 @@
+name: Release
+
+# Runs only when started by hand: Actions > Release > Run workflow.
+#
+#   dry-run  tests and builds the VSIX files. Download them from the run page.
+#   release  the same, then tags v<version> on the commit it ran on and creates
+#            a GitHub Release with the CHANGELOG.md section and the VSIX files.
+#
+# Nothing is published to the Visual Studio Marketplace or Open VSX, and no
+# store token is used. Upload the files there by hand (docs/release.md).
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "dry-run builds only; release also creates the tag and the GitHub Release"
+        type: choice
+        options:
+          - dry-run
+          - release
+        default: dry-run
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: Check version and notes
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Version, CHANGELOG section, tag and branch
+        id: version
+        env:
+          MODE: ${{ inputs.mode }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          version=$(node -p "require('./package.json').version")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Version $version"
+          node scripts/release-notes.mjs "$version" > /dev/null
+
+          set +e
+          git ls-remote --exit-code --tags origin "refs/tags/v$version" > /dev/null
+          status=$?
+          set -e
+          if [ "$status" -eq 0 ]; then
+            if [ "$MODE" = "release" ]; then
+              echo "::error::Tag v$version already exists. Raise the version in package.json and add its CHANGELOG.md section."
+              exit 1
+            fi
+            echo "::warning::Tag v$version already exists. A release run would stop here."
+          elif [ "$status" -ne 2 ]; then
+            echo "::error::Could not read the tags of the repository."
+            exit 1
+          fi
+
+          if [ "$MODE" = "release" ] && [ "$GITHUB_REF" != "refs/heads/$DEFAULT_BRANCH" ]; then
+            echo "::error::Run releases from $DEFAULT_BRANCH, not $GITHUB_REF_NAME."
+            exit 1
+          fi
+
+  test:
+    name: Test
+    needs: check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run check-types
+      - run: npm run lint
+      - name: Unit tests
+        run: npm test
+      - name: Integration tests
+        run: xvfb-run -a npm run test:integration
+
+  build:
+    name: Build VSIX files
+    needs: [check, test]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Package all platforms and universal
+        run: npm run package:platforms
+      - name: Each VSIX carries the right ripgrep
+        run: |
+          shopt -s nullglob
+          files=(vsix/"$VERSION"/*.vsix)
+          if [ "${#files[@]}" -ne 10 ]; then
+            echo "::error::Expected 10 VSIX files in vsix/$VERSION, found ${#files[@]}."
+            exit 1
+          fi
+          for file in "${files[@]}"; do
+            count=$(unzip -l "$file" | grep -cE 'extension/bin/[^/]+/rg(\.exe)?$' || true)
+            expected=1
+            case "$file" in *-universal-*) expected=7 ;; esac
+            echo "$(basename "$file"): $count ripgrep binaries"
+            if [ "$count" -ne "$expected" ]; then
+              echo "::error::$(basename "$file") has $count ripgrep binaries, expected $expected."
+              exit 1
+            fi
+          done
+      - uses: actions/upload-artifact@v6
+        with:
+          name: todoforge-${{ env.VERSION }}-vsix
+          path: vsix/${{ env.VERSION }}/*.vsix
+          if-no-files-found: error
+          retention-days: 30
+      - name: Tag and GitHub Release
+        if: inputs.mode == 'release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          node scripts/release-notes.mjs "$VERSION" > "$RUNNER_TEMP/notes.md"
+          # An odd minor version is a pre-release (docs/release.md, Versions).
+          prerelease=()
+          minor=$(echo "$VERSION" | cut -d. -f2)
+          if [ $((minor % 2)) -eq 1 ]; then
+            prerelease=(--prerelease)
+          fi
+          gh release create "v$VERSION" vsix/"$VERSION"/*.vsix \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --title "TodoForge $VERSION" \
+            --notes-file "$RUNNER_TEMP/notes.md" \
+            "${prerelease[@]}"

@@ -2,6 +2,25 @@
 
 Nothing in this repo publishes automatically. These steps are for the maintainer.
 
+## Release workflow
+
+[`.github/workflows/release.yml`](../.github/workflows/release.yml) runs only when you start it: **Actions > Release > Run workflow**, on `main`. It never runs on a push or a tag, uses no store token and publishes nothing to the Visual Studio Marketplace or Open VSX.
+
+| Mode | What it does |
+| --- | --- |
+| `dry-run` (default) | Checks that `package.json`'s version has a dated `CHANGELOG.md` section, runs types, lint, unit and integration tests, builds the 10 VSIX files and checks each carries the right ripgrep. The files are on the run page under **Artifacts** for 30 days. |
+| `release` | The same, then tags `v<version>` on the commit it ran on and creates the GitHub Release: title `TodoForge <version>`, notes from the `CHANGELOG.md` section, the 10 VSIX files attached. An odd minor version is marked as a pre-release. It stops if the tag already exists or the run is not on `main`. |
+
+`node scripts/release-notes.mjs [version]` prints the notes it uses.
+
+Each release:
+
+1. On a branch: raise `version` in `package.json`, add `## [x.y.z] - YYYY-MM-DD` to `CHANGELOG.md`, go through [Before a release](#1-before-a-release), merge.
+2. Run the workflow on `main` with `dry-run`. When it is green, run it again with `release`.
+3. Download the VSIX files from the GitHub Release.
+4. Upload them to the Visual Studio Marketplace and Open VSX ([Publish](#4-publish-maintainer-only)). Upload every platform file, not only the universal one.
+5. Check that both listings show the new version for your platform.
+
 ## 1. Before a release
 
 - [ ] `npm run check-types && npm run lint && npm test`
@@ -76,7 +95,7 @@ Recommended: **Trusted Publishing** from GitHub Actions or Azure Pipelines with 
 
 Manual alternative: upload each VSIX on the publisher management page (https://marketplace.visualstudio.com/manage).
 
-Note: TodoForge itself has no CI features. A release workflow is maintainer tooling and is intentionally not in this repo yet.
+Note: TodoForge itself has no CI features. The Release workflow only builds and attaches the files; it holds no Marketplace or Open VSX token.
 
 ### Open VSX
 
@@ -94,6 +113,6 @@ The blue check on the Marketplace needs a verified domain and a publisher that h
 
 ## 5. After a release
 
-- Tag and GitHub release: `gh release create v1.2.0 vsix/1.2.0/*.vsix --title "TodoForge 1.2.0" --notes-file <notes>` (maintainer decision).
+- The Release workflow in `release` mode created the tag and the GitHub Release. Without it: `gh release create v1.2.0 vsix/1.2.0/*.vsix --title "TodoForge 1.2.0" --notes-file <notes>`.
 - Check the Marketplace page renders the GIF and screenshots.
 - Watch the Q&A and issues for the first week.
