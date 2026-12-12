@@ -2,12 +2,22 @@
 
 All notable changes to TodoForge. Dates are in the Europe/Istanbul time zone.
 
-## [Unreleased]
+## [1.6.0] - 2026-12-12
+
+Turn a TODO into a GitHub issue.
 
 ### Added
 
 - **Create GitHub Issue…** in the tree and editor right-click menus, the quick fixes and the Command Palette. It opens GitHub's "New issue" form in your browser, filled from the TODO: the text as the title, and a permalink to the line, owner, due date, priority and labels in the body. Several TODOs selected in the tree become one issue with a task list. After you submit it, paste the issue number and TodoForge writes `#42` into the comment, and offers to set `todoforge.general.ticketUrl` so issue numbers become links. No sign-in or token: TodoForge only opens the link (#2).
 - `todoforge.github.repository` (default: the folder's `origin` or `upstream` GitHub remote; set it for GitHub Enterprise), `todoforge.github.labels` and `todoforge.github.project` (`owner/number`, adds the issue to a GitHub project).
+
+### Fixed
+
+- TODOs with a ticket number or a web link lost most of their right-click actions in the tree (Snooze, Set Due Date, Set Priority, Assign, Pin, Unpin, Mute, Copy and Remove). They are back.
+- With `todoforge.regex.multiline` on, a TODO on the next line was added to the text of the TODO above it in open editors. A multiline TODO now stops at the next TODO.
+- Removing or ticking a Markdown checklist item from the tree after the file had changed could remove or tick a different line. TodoForge now checks that the line is still the same one first.
+- An email address in a TODO was read as an `@` sub-tag: `TODO: email onur@example.com` showed as `email onur.com` with the sub-tag `@example`. An `@` inside a word is now left alone.
+- Code at the start of a line, such as `todo.append(x)` or `Todo item = new Todo()`, was listed as a TODO, and **Remove TODO** could delete that line of code. A tag at the start of a line with no comment mark on it, as inside a block comment, now counts only in capitals (`TODO refactor`) or with a colon (`todo: refactor`). Lowercase `todo fix` lines without a colon inside a block comment are no longer found.
 
 ## [1.4.0] - 2026-12-07
 
