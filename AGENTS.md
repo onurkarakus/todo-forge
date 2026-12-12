@@ -29,7 +29,7 @@ Single test: `npm test -- --grep "describe name"`
 Integration tests: `npm run test:integration` (real VS Code; on Linux run under `xvfb-run -a`; set `VSCODE_EXECUTABLE` to reuse a local build)  
 Performance: `npm run perf`  
 Localization: `npm run l10n` after changing any `vscode.l10n.t` string, then update `l10n/bundle.l10n.tr.json`  
-VSIX: `node scripts/package.mjs linux-x64` (one target), `npm run package:platforms` (all platforms + universal) or `npm run package:vsix` (universal only); output in `vsix/<version>/`. Never run `vsce package --no-dependencies` by hand: the script stages ripgrep. Publishing is a manual maintainer step (see [docs/release.md](docs/release.md)).
+VSIX: `node scripts/package.mjs linux-x64` (one target), `npm run package:platforms` (all platforms + universal) or `npm run package:vsix` (universal only); output in `vsix/<version>/`. Never run `vsce package --no-dependencies` by hand: the script stages ripgrep. Releases: the maintainer starts `.github/workflows/release.yml` by hand (tests, VSIX files, tag and GitHub Release); uploading to the Marketplace and Open VSX is a manual maintainer step (see [docs/release.md](docs/release.md)).
 
 ## Code Style
 
