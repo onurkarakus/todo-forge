@@ -88,6 +88,9 @@ jobs:
       - run: npm run lint
       - name: Unit tests
         run: npm test
+      # The integration tests load dist/extension.js, which is not in the repository.
+      - name: Build the extension for the integration tests
+        run: node esbuild.js
       - name: Integration tests
         run: xvfb-run -a npm run test:integration
 
