@@ -5,8 +5,8 @@
 <h1 align="center">TodoForge</h1>
 
 <p align="center">
-  <b>Every TODO in your code, in one tree, with owners, due dates and a Changes view for your branch.</b><br>
-  Fast on big .NET and web repos. Offline. No account. No telemetry.
+  <b>Every TODO and FIXME in your code, in one tree, with owners, due dates and a Changes view for your branch.</b><br>
+  Overdue hints and highlights in the editor. Fast on big .NET and web repos. Offline. No account. No telemetry.
 </p>
 
 <p align="center">
