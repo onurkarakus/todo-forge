@@ -38,7 +38,7 @@ Open a folder and the TODO tree fills in. Coming from another TODO or comment-hi
 
 ## What's new
 
-**1.4** finds TODOs in Jupyter notebooks, cell by cell. Every release is in the [changelog](https://github.com/onurkarakus/todo-forge/blob/main/CHANGELOG.md).
+**1.6** turns a TODO into a GitHub issue and fixes five bugs. Every release is in the [changelog](https://github.com/onurkarakus/todo-forge/blob/main/CHANGELOG.md).
 
 ## Features
 
@@ -211,6 +211,7 @@ The defaults are meant to be left alone. The ones people change most:
 | `todoforge.ai.enabled` | `false` | Opt in to Explain TODO with AI. |
 | `todoforge.ai.chatTools` | `false` | Opt in to the Copilot Chat tools (`#todos`, `#todoChanges`, `#todo`). |
 | `todoforge.github.repository` | `""` | Repository for **Create GitHub Issue…**; empty uses the folder's GitHub remote. |
+| `todoforge.github.labels` | `[]` | Labels for new issues. |
 | `todoforge.github.project` | `""` | Add new issues to this GitHub project, such as `octo-org/1`. |
 
 All 53 settings are listed in the Settings editor under **TodoForge** (**TodoForge: Open Settings**).
