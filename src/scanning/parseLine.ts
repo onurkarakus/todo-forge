@@ -175,6 +175,8 @@ const isExplicit = (line: string, end: number): boolean => {
   return /^(?:\([^)]*\))?\s*:|^\(/.test(line.slice(end));
 };
 
+const hasColonAfter = (line: string, end: number): boolean => /^(?:\([^)]*\))?\s*:/.test(line.slice(end));
+
 export const parseLine = (
   line: string,
   lineNumber: number,
@@ -231,6 +233,15 @@ export const parseLine = (
       : commentContextAt(line, index, syntax);
     if (!context.inComment) {
       continue;
+    }
+    if (syntax && !plainText && context.token === undefined && context.blockClose === undefined) {
+      // Nothing but blanks before the tag and no comment token on the line: this may be a line
+      // inside a block comment, or plain code such as "todo.append(item)". Take it only when it
+      // reads as a tag: the exact tag case, or a colon after the tag.
+      const exactCase = rawTag === tag && rawTag === rawTag.toUpperCase();
+      if (!exactCase && !hasColonAfter(line, index + rawTag.length)) {
+        continue;
+      }
     }
     if (!context.direct) {
       // Mid-comment tags ("// fix this TODO later") need the exact tag case or a colon.

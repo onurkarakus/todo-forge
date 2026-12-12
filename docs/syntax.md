@@ -118,6 +118,8 @@ They must be real code, not text in a comment or a string.
 
 `*` continuation lines inside block comments are recognized. See `src/syntax/languages.ts` for the full list.
 
+A tag at the start of a line with no comment token on it, as inside a block comment or docstring, counts only when it is written in capitals (`TODO refactor`) or has a colon (`todo: refactor`). This keeps code such as `todo.append(item)` out of the list.
+
 ## Custom regex
 
 `todoforge.regex.custom` replaces the language-aware matcher with your regex. Put `$TAGS` where the tag alternatives go. Metadata, strict tags and comment detection do not apply to custom matches. The setting is ignored in untrusted workspaces.
