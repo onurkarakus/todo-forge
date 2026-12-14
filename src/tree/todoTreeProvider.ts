@@ -47,6 +47,9 @@ export const matchDescription = (
   options: { showLocation: boolean; card: CardContext },
 ): string => {
   const parts: string[] = [];
+  if (options.card.status) {
+    parts.push(`~${options.card.status}`);
+  }
   if (options.showLocation) {
     parts.push(whereOf(match, match.relativePath.split("/").pop() ?? match.relativePath, vscode.l10n.t("cell")));
   }
@@ -89,6 +92,7 @@ const matchSignature = (match: TodoMatch, decorators: TreeDecorators): string =>
     card.isNew,
     card.isUncommitted,
     card.pinned,
+    card.status,
     card.blame?.sha,
     card.blame?.author,
     card.blame?.time,

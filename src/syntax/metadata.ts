@@ -1,8 +1,9 @@
 import type { Priority, TodoMeta } from "../types";
 
 /**
- * Inline TODO metadata: `TODO(owner, 2026-12-01, !high, #label): text`.
+ * Inline TODO metadata: `TODO(~doing, owner, 2026-12-01, !high, #label): text`.
  * Every part is optional and the order is free. The parser never throws.
+ * `~word` is the work status (`~todo`, `~backlog`, `~doing`, `~done` or any other word).
  */
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -73,6 +74,11 @@ export const parseMetadata = (after: string): MetaParse => {
       meta.labels.push(token.slice(1));
       continue;
     }
+    const status = parseStatus(token);
+    if (status) {
+      meta.status ??= status;
+      continue;
+    }
     if (!meta.owner) {
       meta.owner = token.replace(/^@/, "");
       continue;
@@ -82,8 +88,17 @@ export const parseMetadata = (after: string): MetaParse => {
   return { meta, length: found[0].length };
 };
 
+/** `~Doing` → `doing`; undefined when the token is not a status marker. */
+export const parseStatus = (token: string): string | undefined => {
+  const found = /^~([a-z][\w-]{0,30})$/i.exec(token.trim());
+  return found ? (found[1] ?? "").toLowerCase() : undefined;
+};
+
 export const serializeMetadata = (meta: TodoMeta): string => {
   const parts: string[] = [];
+  if (meta.status) {
+    parts.push(`~${meta.status}`);
+  }
   if (meta.owner) {
     parts.push(meta.owner);
   }
@@ -105,6 +120,7 @@ export interface MetaPatch {
   owner?: string | null;
   due?: string | null;
   priority?: Priority | null;
+  status?: string | null;
 }
 
 const applyPatch = (meta: TodoMeta, patch: MetaPatch): TodoMeta => {
@@ -118,6 +134,9 @@ const applyPatch = (meta: TodoMeta, patch: MetaPatch): TodoMeta => {
   }
   if (patch.priority !== undefined) {
     next.priority = patch.priority ?? undefined;
+  }
+  if (patch.status !== undefined) {
+    next.status = patch.status ?? undefined;
   }
   return next;
 };

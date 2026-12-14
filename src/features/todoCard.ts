@@ -18,6 +18,10 @@ export interface CardContext {
   actions?: boolean;
   /** Template with ${token}, ${subTag} or ${tag}. Empty means only raw URLs are linked. */
   ticketUrl?: string;
+  /** Work status as shown (`doing`, `done`…), from the `~status` marker, the tag or issue sync. */
+  status?: string;
+  /** The TODO's `#number` opens the in-editor issue view (GitHub `api` mode). */
+  issueView?: boolean;
 }
 
 export const CARD_COMMANDS = [
@@ -30,6 +34,8 @@ export const CARD_COMMANDS = [
   "todoforge.revealInTree",
   "todoforge.mute",
   "todoforge.openTicket",
+  "todoforge.setStatus",
+  "todoforge.github.viewIssue",
 ];
 
 const commandLink = (title: string, command: string, args: unknown[]): string => {
@@ -73,6 +79,10 @@ export const todoCard = (match: TodoMatch, context: CardContext): vscode.Markdow
   const text = match.text || match.raw.trim();
   markdown.appendMarkdown(`**${escape(match.tag)}** ${escape(text)}\n\n`);
   const rows: string[] = [];
+  if (context.status) {
+    const icon = context.status === "done" ? "$(pass-filled)" : context.status === "doing" ? "$(sync)" : "$(circle-large-outline)";
+    rows.push(`${icon} ${vscode.l10n.t("Status")}: **~${escape(context.status)}**`);
+  }
   if (match.meta?.owner) {
     rows.push(`$(person) ${vscode.l10n.t("Owner")}: **${escape(match.meta.owner)}**`);
   }
@@ -99,6 +109,9 @@ export const todoCard = (match: TodoMatch, context: CardContext): vscode.Markdow
       }
       return `$(link) ${label}`;
     });
+    if (context.issueView && context.actions && tickets.some((ticket) => /^\d+$/.test(ticket.token))) {
+      links.push(commandLink(`$(issues) ${vscode.l10n.t("View issue in VS Code")}`, "todoforge.github.viewIssue", [match.id]));
+    }
     rows.push(links.join("  \n"));
   } else if (match.subTag) {
     rows.push(`$(link) ${escape(match.subTag)}`);
@@ -129,6 +142,7 @@ export const todoCard = (match: TodoMatch, context: CardContext): vscode.Markdow
       commandLink(`$(clock) ${vscode.l10n.t("Snooze 1 week")}`, "todoforge.snooze", [id, 7]),
       commandLink(`$(calendar) ${vscode.l10n.t("Due date")}`, "todoforge.setDueDate", [id]),
       commandLink(`$(flame) ${vscode.l10n.t("Priority")}`, "todoforge.setPriority", [id]),
+      commandLink(`$(circle-large-outline) ${vscode.l10n.t("Status")}`, "todoforge.setStatus", [id]),
       commandLink(`$(list-tree) ${vscode.l10n.t("Show in tree")}`, "todoforge.revealInTree", [id]),
     ];
     markdown.appendMarkdown(`\n\n---\n\n${links.join(" &nbsp; ")}`);

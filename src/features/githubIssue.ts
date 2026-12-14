@@ -1,32 +1,33 @@
 import * as vscode from "vscode";
 
-import { documentOf } from "./notebooks";
+import { createWithApi } from "./githubCreate";
+import type { IssueDrafts } from "./githubDraft";
+import { linkIssue, offerTicketUrl } from "./githubLink";
+import { apiModeFor, sameRepo } from "./githubSession";
 
-import { updateSetting } from "../config/settings";
 import type { GitContext, IssueFacts } from "../git/gitContext";
 import { logError } from "../logger";
-import { insertIssueNumber } from "../syntax/ticketLink";
 import type { TodoMatch } from "../types";
 import {
   issueUrlFor,
   parseIssueNumber,
   parseRepositorySetting,
   pickGitHubRepo,
-  repoLabel,
-  ticketTemplate,
   type GitHubRepo,
   type IssueItem,
 } from "../utils/github";
 
 /**
- * Opens GitHub's "New issue" form in the browser, filled from one or more
- * TODOs, then offers to write the new issue number into the TODO comments.
- * TodoForge sends nothing to GitHub and needs no sign-in: the user reviews and
- * submits the form on github.com.
+ * **Create GitHub Issue…**. In `browser` mode (the default) it opens GitHub's
+ * "New issue" form in the browser, filled from one or more TODOs, then offers
+ * to write the new issue number into the TODO comments; TodoForge sends
+ * nothing to GitHub and needs no sign-in. In `api` mode (opt-in) the issue is
+ * created with VS Code's GitHub sign-in (see `githubCreate`).
  */
 export interface IssueDeps {
   git: GitContext;
   ticketUrl: () => string;
+  drafts: IssueDrafts;
 }
 
 /**
@@ -52,11 +53,7 @@ const folderUriOf = (match: TodoMatch): vscode.Uri | undefined => {
   return match.workspaceFolder ? vscode.Uri.file(match.workspaceFolder) : undefined;
 };
 
-const sameRepo = (a: GitHubRepo, b: GitHubRepo): boolean => {
-  return a.base === b.base && a.owner.toLowerCase() === b.owner.toLowerCase() && a.name.toLowerCase() === b.name.toLowerCase();
-};
-
-interface Target {
+export interface Target {
   repo: GitHubRepo;
   /** Whether the repository came from a local remote, so permalinks to its commits work. */
   fromRemote: boolean;
@@ -80,7 +77,7 @@ const targetFor = (match: TodoMatch, facts: IssueFacts | undefined): Target | "i
   return remote ? { repo: remote, fromRemote: true } : undefined;
 };
 
-const itemOf = (match: TodoMatch, facts: IssueFacts | undefined, linkable: boolean): IssueItem => ({
+export const itemOf = (match: TodoMatch, facts: IssueFacts | undefined, linkable: boolean): IssueItem => ({
   tag: match.kind === "markdown" ? "Checklist item" : match.tag,
   text: match.text,
   path: facts?.relativePath ?? match.relativePath,
@@ -93,7 +90,7 @@ const itemOf = (match: TodoMatch, facts: IssueFacts | undefined, linkable: boole
   labels: match.meta?.labels,
 });
 
-const commonFolder = (paths: readonly string[]): string => {
+export const commonFolder = (paths: readonly string[]): string => {
   const split = paths.map((value) => value.split("/").slice(0, -1));
   const first = split[0] ?? [];
   let length = first.length;
@@ -112,56 +109,6 @@ const showRepositoryHelp = async (message: string): Promise<void> => {
   const choice = await vscode.window.showInformationMessage(message, open);
   if (choice === open) {
     await vscode.commands.executeCommand("workbench.action.openSettings", "todoforge.github.repository");
-  }
-};
-
-/** Writes `#number` into every comment TODO. Returns how many carry it now. */
-const linkIssue = async (matches: readonly TodoMatch[], number: number): Promise<number> => {
-  const edit = new vscode.WorkspaceEdit();
-  let changed = 0;
-  let linked = 0;
-  const seen = new Set<string>();
-  for (const match of matches) {
-    if (match.kind !== "tag") {
-      continue;
-    }
-    const key = `${match.uri}#${match.cell ?? ""}:${match.line}`;
-    if (seen.has(key)) {
-      continue;
-    }
-    seen.add(key);
-    const document = await documentOf(match);
-    if (match.line >= document.lineCount) {
-      continue;
-    }
-    const line = document.lineAt(match.line);
-    if (new RegExp(`#${number}(?!\\d)`).test(line.text.slice(match.column))) {
-      linked += 1;
-      continue;
-    }
-    const next = insertIssueNumber(line.text, match.column, match.tag, number);
-    if (next !== undefined && next !== line.text) {
-      edit.replace(document.uri, line.range, next);
-      changed += 1;
-    }
-  }
-  if (changed === 0) {
-    return linked;
-  }
-  return (await vscode.workspace.applyEdit(edit)) ? changed + linked : linked;
-};
-
-const offerTicketUrl = async (repo: GitHubRepo, number: number, ticketUrl: string): Promise<void> => {
-  if (ticketUrl.trim()) {
-    return;
-  }
-  const yes = vscode.l10n.t("Make Links");
-  const choice = await vscode.window.showInformationMessage(
-    vscode.l10n.t("Turn #{0} and other issue numbers in TODOs into links to {1}?", number, repoLabel(repo)),
-    yes,
-  );
-  if (choice === yes) {
-    await updateSetting("general.ticketUrl", ticketTemplate(repo), vscode.ConfigurationTarget.Workspace);
   }
 };
 
@@ -199,6 +146,25 @@ export const createGitHubIssue = async (deps: IssueDeps, matches: readonly TodoM
   }
 
   const items = matches.map((match) => itemOf(match, facts.get(match.id), target.fromRemote));
+  const openForm = (): Promise<void> => openIssueForm(deps, matches, items, target);
+  if (apiModeFor(folderUriOf(first))) {
+    await createWithApi({ matches, items, facts, target, ticketUrl: deps.ticketUrl, openBrowser: openForm }, deps.drafts);
+    return;
+  }
+  await openForm();
+};
+
+/** The 1.6 flow: the filled form in the browser, then the number pasted back. */
+const openIssueForm = async (
+  deps: IssueDeps,
+  matches: readonly TodoMatch[],
+  items: readonly IssueItem[],
+  target: Target,
+): Promise<void> => {
+  const first = matches[0];
+  if (!first) {
+    return;
+  }
   let title: string | undefined;
   if (matches.length > 1) {
     const folder = commonFolder(items.map((item) => item.path));

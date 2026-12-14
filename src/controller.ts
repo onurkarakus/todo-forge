@@ -10,7 +10,9 @@ import { aiAvailable, explainTodo } from "./features/ai";
 import { registerChatTools } from "./features/chatTools";
 import { setCheckboxLine } from "./features/checkbox";
 import { registerCodeActions } from "./features/codeActions";
+import { createGitHubFeature } from "./features/githubFeature";
 import { createGitHubIssue } from "./features/githubIssue";
+import { setTransport } from "./features/githubSession";
 import { registerCompletion } from "./features/completion";
 import { createProblems } from "./features/diagnostics";
 import { applyMetadataToAll, insertTodo, pickDueDate, pickPriority, relativeDateEdits, removeTodo } from "./features/editing";
@@ -35,6 +37,7 @@ import { TodoTreeProvider, type PinEntry, type TreeDecorators } from "./tree/tod
 import type { GroupBy, PinnedTodo, ScanMode, SortBy, TodoMatch } from "./types";
 import { errorMessage } from "./utils/errors";
 import { folderGlob } from "./utils/paths";
+import type { Transport } from "./utils/githubApi";
 import { ticketsOf } from "./utils/tickets";
 import { CELL_SCHEME, cellOf, documentOf, showNotebookMatch } from "./features/notebooks";
 import { whereOf } from "./utils/where";
@@ -72,6 +75,12 @@ export interface TodoForgeTestApi {
   saveCache: () => Promise<void>;
   /** Tree refresh counters: full repaints vs. refreshes of changed items only. */
   treeRefreshes: () => { full: number; partial: number; skipped: number };
+  /** GitHub hooks: a fake transport so tests never reach GitHub, a sync run, and the status shown for a TODO. */
+  github: {
+    setTransport: (transport: Transport | undefined, token?: string) => void;
+    sync: () => Promise<void>;
+    statusOf: (id: string) => string | undefined;
+  };
 }
 
 export const createController = (
@@ -132,6 +141,19 @@ export const createController = (
     return state.muted.size === 0 ? matches : matches.filter((match) => !state.isMuted(match));
   };
 
+  const github = createGitHubFeature({
+    context,
+    all: () => engine.index.getAll(),
+    matchesFor: (uri) => matchesFor(uri),
+    git,
+    openTodo: (id) => openMatchById(id),
+    refresh: () => {
+      lensEmitter.fire();
+      schedulePublish(0);
+    },
+  });
+  disposables.push(github);
+
   const queryContext = (): QueryContext => {
     const owner = engine.settings.owner.replace(/^@/, "");
     return {
@@ -144,6 +166,7 @@ export const createController = (
       },
       blameOf: git.blameOf,
       isNew: git.isNew,
+      statusOf: github.statusOf,
     };
   };
 
@@ -163,6 +186,8 @@ export const createController = (
     pinned: isPinned(state.pins, match),
     actions,
     ticketUrl: engine.settings.ticketUrl,
+    status: match.kind === "tag" ? github.statusOf(match) : undefined,
+    issueView: actions && match.kind === "tag" ? github.apiFor(match) : false,
   });
 
   const decorators: TreeDecorators = {
@@ -328,6 +353,7 @@ export const createController = (
     } else {
       highlighter.paint();
     }
+    github.paint();
   };
 
   // ---- helpers -------------------------------------------------------------
@@ -1013,9 +1039,28 @@ export const createController = (
   register("todoforge.createGitHubIssue", async (arg: unknown, selection: unknown) => {
     const matches = matchesFromArgs(arg, selection);
     if (matches.length > 0) {
-      await createGitHubIssue({ git, ticketUrl: () => engine.settings.ticketUrl }, matches);
+      await createGitHubIssue({ git, ticketUrl: () => engine.settings.ticketUrl, drafts: github.drafts }, matches);
     }
   });
+  register("todoforge.setStatus", async (arg: unknown, selection: unknown) => {
+    const matches = matchesFromArgs(arg, selection, true);
+    if (matches.length > 0) {
+      await github.setStatus(matches);
+    }
+  });
+  register("todoforge.github.viewIssue", async (arg: unknown, number: unknown) => {
+    if (typeof arg === "string" && typeof number === "number") {
+      await github.viewIssueNumber(arg, number);
+      return;
+    }
+    const match = requireMatch(arg, true);
+    if (match) {
+      await github.viewIssue(match);
+    }
+  });
+  register("todoforge.github.syncStatus", () => github.sync.sync({ silent: false }));
+  register("todoforge.github.removeClosed", () => github.sync.removeClosed());
+  register("todoforge.github.openProject", () => github.openProject());
   register("todoforge.exportJson", () => saveExport(treeToJson(visible), "json"));
   register("todoforge.ai.explain", async (arg: unknown) => {
     if (!engine.settings.aiEnabled) {
@@ -1190,6 +1235,14 @@ export const createController = (
     cache: () => ({ file: engine.cacheFile, restored: engine.stats.restoredFromCache, restoreMs: engine.stats.restoreMs }),
     saveCache: () => engine.saveCache(),
     treeRefreshes: () => ({ ...provider.refreshStats }),
+    github: {
+      setTransport,
+      sync: () => github.sync.sync({ silent: true }),
+      statusOf: (id) => {
+        const match = engine.findMatch(id);
+        return match ? github.statusOf(match) : undefined;
+      },
+    },
     refresh: async () => {
       await engine.refresh();
       await git.refreshChanges();

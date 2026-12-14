@@ -92,7 +92,8 @@
       "restrictedConfigurations": [
         "todoforge.regex.custom",
         "todoforge.git.baseBranch",
-        "todoforge.github.repository"
+        "todoforge.github.repository",
+        "todoforge.github.mode"
       ]
     },
     "virtualWorkspaces": {
@@ -462,6 +463,56 @@
         "title": "%command.refreshChanges%",
         "category": "TodoForge",
         "icon": "$(refresh)"
+      },
+      {
+        "command": "todoforge.github.createFromDraft",
+        "title": "%command.github.createFromDraft%",
+        "category": "TodoForge",
+        "icon": "$(check)"
+      },
+      {
+        "command": "todoforge.github.cancelDraft",
+        "title": "%command.github.cancelDraft%",
+        "category": "TodoForge",
+        "icon": "$(close)"
+      },
+      {
+        "command": "todoforge.github.pickField",
+        "title": "%command.github.pickField%",
+        "category": "TodoForge"
+      },
+      {
+        "command": "todoforge.github.signInForSuggestions",
+        "title": "%command.github.signInForSuggestions%",
+        "category": "TodoForge"
+      },
+      {
+        "command": "todoforge.github.viewIssue",
+        "title": "%command.github.viewIssue%",
+        "category": "TodoForge",
+        "icon": "$(issues)"
+      },
+      {
+        "command": "todoforge.github.syncStatus",
+        "title": "%command.github.syncStatus%",
+        "category": "TodoForge",
+        "icon": "$(sync)"
+      },
+      {
+        "command": "todoforge.github.removeClosed",
+        "title": "%command.github.removeClosed%",
+        "category": "TodoForge"
+      },
+      {
+        "command": "todoforge.github.openProject",
+        "title": "%command.github.openProject%",
+        "category": "TodoForge",
+        "icon": "$(project)"
+      },
+      {
+        "command": "todoforge.setStatus",
+        "title": "%command.setStatus%",
+        "category": "TodoForge"
       }
     ],
     "submenus": [
@@ -591,6 +642,21 @@
           "command": "todoforge.refreshChanges",
           "when": "view == todoforge.changes",
           "group": "navigation@1"
+        },
+        {
+          "command": "todoforge.github.syncStatus",
+          "when": "view == todoforge.tree && todoforge.githubApi",
+          "group": "3_github@1"
+        },
+        {
+          "command": "todoforge.github.openProject",
+          "when": "view == todoforge.tree && todoforge.githubApi",
+          "group": "3_github@2"
+        },
+        {
+          "command": "todoforge.github.removeClosed",
+          "when": "view == todoforge.tree && todoforge.githubApi",
+          "group": "3_github@3"
         }
       ],
       "view/item/context": [
@@ -683,6 +749,16 @@
           "command": "todoforge.clearMissingPins",
           "when": "view == todoforge.tree && viewItem =~ /^(pins-root|pin-missing)$/",
           "group": "9_remove@3"
+        },
+        {
+          "command": "todoforge.setStatus",
+          "when": "viewItem =~ /^match(-pinned)?(-ticket)?$/",
+          "group": "1_edit@5"
+        },
+        {
+          "command": "todoforge.github.viewIssue",
+          "when": "viewItem =~ /ticket/ && todoforge.githubApi",
+          "group": "4_copy@1.55"
         }
       ],
       "editor/context": [
@@ -737,6 +813,15 @@
         {
           "command": "todoforge.removeTodo",
           "group": "9_remove@1"
+        },
+        {
+          "command": "todoforge.setStatus",
+          "group": "1_edit@5"
+        },
+        {
+          "command": "todoforge.github.viewIssue",
+          "group": "2_state@4",
+          "when": "todoforge.githubApi"
         }
       ],
       "commandPalette": [
@@ -803,6 +888,34 @@
         {
           "command": "todoforge.createGitHubIssue",
           "when": "todoforge.cursorOnTodo"
+        },
+        {
+          "command": "todoforge.github.createFromDraft",
+          "when": "todoforge.issueDraft"
+        },
+        {
+          "command": "todoforge.github.cancelDraft",
+          "when": "todoforge.issueDraft"
+        },
+        {
+          "command": "todoforge.github.pickField",
+          "when": "todoforge.issueDraft"
+        },
+        {
+          "command": "todoforge.github.signInForSuggestions",
+          "when": "false"
+        }
+      ],
+      "editor/title": [
+        {
+          "command": "todoforge.github.createFromDraft",
+          "when": "todoforge.issueDraft",
+          "group": "navigation@1"
+        },
+        {
+          "command": "todoforge.github.cancelDraft",
+          "when": "todoforge.issueDraft",
+          "group": "navigation@2"
         }
       ]
     },
@@ -824,6 +937,12 @@
         "key": "ctrl+alt+f",
         "mac": "cmd+alt+f",
         "when": "focusedView == todoforge.tree"
+      },
+      {
+        "command": "todoforge.github.createFromDraft",
+        "key": "ctrl+enter",
+        "mac": "cmd+enter",
+        "when": "todoforge.issueDraft && editorTextFocus"
       }
     ],
     "walkthroughs": [
@@ -1892,6 +2011,107 @@
           "markdownDescription": "%config.migrateFromTodoTree%",
           "order": 42,
           "scope": "application"
+        },
+        "todoforge.github.mode": {
+          "type": "string",
+          "enum": [
+            "browser",
+            "api"
+          ],
+          "default": "browser",
+          "enumDescriptions": [
+            "%config.github.mode.browser%",
+            "%config.github.mode.api%"
+          ],
+          "markdownDescription": "%config.github.mode%",
+          "order": 46,
+          "scope": "resource"
+        },
+        "todoforge.github.statusMode": {
+          "type": "string",
+          "enum": [
+            "marker",
+            "tag"
+          ],
+          "default": "marker",
+          "enumDescriptions": [
+            "%config.github.statusMode.marker%",
+            "%config.github.statusMode.tag%"
+          ],
+          "markdownDescription": "%config.github.statusMode%",
+          "order": 47,
+          "scope": "resource"
+        },
+        "todoforge.github.statusTag": {
+          "type": "object",
+          "default": {
+            "closeIssue": "done",
+            "reopenIssue": "todo"
+          },
+          "properties": {
+            "closeIssue": {
+              "type": "string",
+              "description": "%config.github.statusTag.closeIssue%"
+            },
+            "reopenIssue": {
+              "type": "string",
+              "description": "%config.github.statusTag.reopenIssue%"
+            },
+            "uncloseIssue": {
+              "type": "string",
+              "description": "%config.github.statusTag.uncloseIssue%"
+            }
+          },
+          "additionalProperties": false,
+          "markdownDescription": "%config.github.statusTag%",
+          "order": 48,
+          "scope": "resource"
+        },
+        "todoforge.github.writeStatusToComment": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "%config.github.writeStatusToComment%",
+          "order": 49,
+          "scope": "resource"
+        },
+        "todoforge.github.autoSync": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "%config.github.autoSync%",
+          "order": 50,
+          "scope": "window"
+        },
+        "todoforge.highlighting.statusStyles": {
+          "type": "object",
+          "default": {
+            "done": {
+              "strikethrough": true,
+              "opacity": 0.6
+            }
+          },
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "strikethrough": {
+                "type": "boolean"
+              },
+              "opacity": {
+                "type": "number",
+                "minimum": 0.1,
+                "maximum": 1
+              },
+              "color": {
+                "type": "string"
+              },
+              "italic": {
+                "type": "boolean"
+              }
+            },
+            "additionalProperties": false
+          },
+          "markdownDescription": "%config.highlighting.statusStyles%",
+          "order": 51,
+          "scope": "window"
         }
       }
     },

@@ -14,6 +14,7 @@ import type { BlameInfo, SortBy, TodoMatch } from "../types";
  *   is:overdue         due date in the past
  *   is:due             has a due date
  *   is:new             added on this branch or uncommitted
+ *   status:done  ~done work status (status:none for TODOs without one)
  *   -word / -tag:X     negation
  */
 export interface QueryContext {
@@ -23,6 +24,8 @@ export interface QueryContext {
   me: { names: string[]; emails: string[] };
   blameOf: (match: TodoMatch) => BlameInfo | undefined;
   isNew: (match: TodoMatch) => boolean;
+  /** Status as shown (tag mode and issue sync can differ from the marker). */
+  statusOf?: (match: TodoMatch) => string | undefined;
 }
 
 interface Term {
@@ -42,8 +45,12 @@ export const parseQuery = (query: string): Term[] => {
       rest = rest.slice(1);
     }
     const keyed = /^([a-z]+):(.*)$/i.exec(rest);
-    if (keyed && ["tag", "owner", "path", "is", "label"].includes((keyed[1] ?? "").toLowerCase())) {
+    if (keyed && ["tag", "owner", "path", "is", "label", "status"].includes((keyed[1] ?? "").toLowerCase())) {
       terms.push({ negate, key: (keyed[1] ?? "").toLowerCase(), value: (keyed[2] ?? "").replace(/^"|"$/g, "") });
+      continue;
+    }
+    if (/^~[a-z][\w-]*$/i.test(rest)) {
+      terms.push({ negate, key: "status", value: rest.slice(1) });
       continue;
     }
     if (rest.startsWith("@") && rest.length > 1) {
@@ -107,6 +114,10 @@ const termMatches = (term: Term, match: TodoMatch, context: QueryContext): boole
       return (match.meta?.labels ?? []).some((label) => label.toLowerCase() === value) || (match.subTag ?? "").toLowerCase() === value;
     case "path":
       return match.relativePath.toLowerCase().includes(value);
+    case "status": {
+      const status = (context.statusOf?.(match) ?? match.meta?.status ?? "").toLowerCase();
+      return value === "none" ? status === "" : value.split(",").some((item) => item.length > 0 && item === status);
+    }
     case "is": {
       if (value === "mine") {
         return isMine(match, context);
