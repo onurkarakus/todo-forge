@@ -163,6 +163,7 @@ export const createController = (
     pinned: isPinned(state.pins, match),
     actions,
     ticketUrl: engine.settings.ticketUrl,
+    status: match.kind === "tag" ? match.meta?.status : undefined,
   });
 
   const decorators: TreeDecorators = {

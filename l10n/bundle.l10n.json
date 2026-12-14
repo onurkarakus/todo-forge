@@ -98,6 +98,7 @@
   "High": "High",
   "Medium": "Medium",
   "Low": "Low",
+  "Status": "Status",
   "stale": "stale",
   "Not committed yet": "Not committed yet",
   "Added on this branch": "Added on this branch",

@@ -18,6 +18,8 @@ export interface CardContext {
   actions?: boolean;
   /** Template with ${token}, ${subTag} or ${tag}. Empty means only raw URLs are linked. */
   ticketUrl?: string;
+  /** Work status from the `~status` marker (`doing`, `done`…). */
+  status?: string;
 }
 
 export const CARD_COMMANDS = [
@@ -73,6 +75,10 @@ export const todoCard = (match: TodoMatch, context: CardContext): vscode.Markdow
   const text = match.text || match.raw.trim();
   markdown.appendMarkdown(`**${escape(match.tag)}** ${escape(text)}\n\n`);
   const rows: string[] = [];
+  if (context.status) {
+    const icon = context.status === "done" ? "$(pass-filled)" : context.status === "doing" ? "$(sync)" : "$(circle-large-outline)";
+    rows.push(`${icon} ${vscode.l10n.t("Status")}: **~${escape(context.status)}**`);
+  }
   if (match.meta?.owner) {
     rows.push(`$(person) ${vscode.l10n.t("Owner")}: **${escape(match.meta.owner)}**`);
   }
