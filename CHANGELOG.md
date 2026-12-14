@@ -2,6 +2,16 @@
 
 All notable changes to TodoForge. Dates are in the Europe/Istanbul time zone.
 
+## [Unreleased]
+
+### Added
+
+- Work status in the metadata: `TODO(~doing): …` with `~todo`, `~backlog`, `~doing` or `~done`. The tree shows it after the TODO, the hover card has a Status row, and the filter takes `~done`, `-~done`, `status:doing,backlog` and `status:none` (#2).
+
+### Changed
+
+- The saved TODO index has a new format, so the first start after updating scans the workspace once.
+
 ## [1.6.0] - 2026-12-12
 
 Turn a TODO into a GitHub issue.
