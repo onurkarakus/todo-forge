@@ -11,7 +11,7 @@ import type { TodoMatch } from "../types";
  */
 
 /** Bump when the file layout or the TodoMatch shape changes. */
-export const INDEX_CACHE_VERSION = 2;
+export const INDEX_CACHE_VERSION = 3;
 export const INDEX_CACHE_FILE = `index-v${INDEX_CACHE_VERSION}.json`;
 /** Larger indexes are not cached; a reload then waits for the scan as before. */
 export const MAX_CACHED_MATCHES = 20_000;

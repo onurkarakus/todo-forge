@@ -73,8 +73,10 @@ TodoForge can also color `// !` (alert), `// ?` (question), `// *` (highlight) a
 // TODO(onur, 2026-12-01, !high, #perf): cache the price lookup
 // FIXME(@ayse): null check before Save()
 // HACK(2026-11-15): remove after the API fix ships
+// TODO(~doing): split the importer
 ```
 
+- `~todo`, `~backlog`, `~doing` or `~done` marks where the work stands. The tree and the hover card show it, and the filter takes `~done` or `status:doing,backlog` (`status:none` for TODOs without one).
 - Overdue and due-soon TODOs show a hint at the end of the line (`overdue 6d`, `due in 3d · !high`).
 - **Relative dates.** Inside `TODO(…)`, type `+7d`, `+2w`, `+1m`, `today`, `tomorrow` or a weekday name (`monday` … `sunday`, English) and accept the completion to insert the real date. Already wrote `TODO(me, +7d)`? The **Convert +7d to 2026-11-28** quick fix (`Ctrl+.`) or **TodoForge: Convert Relative Due Dates in This File** writes the ISO date into the comment. A weekday means the next one, never today; `+1m` keeps the day of the month (Jan 31 + 1m is the last day of February).
 
@@ -110,6 +112,7 @@ TodoForge runs read-only local git commands (`git diff`, `git ls-files`, `git me
 | `tag:FIXME,BUG` | these tags |
 | `@ayse`, `#perf`, `path:src/api` | owner, label, path |
 | `-word`, `-tag:NOTE` | exclude |
+| `~done`, `status:doing,backlog`, `status:none` | work status |
 
 Save any filter as a **view**. Built-in views: My TODOs, Overdue, Due dates, New on this branch, Stale, FIXME and BUG, .NET code markers.
 
