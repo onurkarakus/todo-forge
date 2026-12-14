@@ -172,3 +172,110 @@ describe("Create GitHub Issue in VS Code", function () {
     assert.ok(!document.isDirty);
   });
 });
+
+describe("TODO status and GitHub issue sync (api mode, fake GitHub)", function () {
+  let api;
+  let requests;
+  let restore = [];
+  const vbUri = () => vscode.Uri.file(require("node:path").join(workspace, "vb", "Module.vb"));
+
+  const setLine = async (text) => {
+    const document = await vscode.workspace.openTextDocument(vbUri());
+    const edit = new vscode.WorkspaceEdit();
+    edit.replace(document.uri, document.lineAt(0).range, text);
+    await vscode.workspace.applyEdit(edit);
+    await document.save();
+    return document;
+  };
+
+  before(async () => {
+    api = await vscode.extensions.getExtension("onurkarakus.todoforge").activate();
+    await waitFor(() => api.scanned(), "first scan");
+  });
+
+  beforeEach(() => {
+    requests = [];
+    restore = [];
+  });
+
+  afterEach(async () => {
+    for (const undo of restore) {
+      undo();
+    }
+    api.github.setTransport(undefined);
+    const config = vscode.workspace.getConfiguration("todoforge");
+    await config.update("github.mode", undefined, vscode.ConfigurationTarget.Workspace);
+    await config.update("github.repository", undefined, vscode.ConfigurationTarget.Workspace);
+    await vscode.commands.executeCommand("workbench.action.closeAllEditors");
+    git("checkout", "--", "vb/Module.vb");
+    await api.refresh();
+  });
+
+  it("registers the new commands", async () => {
+    const commands = await vscode.commands.getCommands(true);
+    for (const command of [
+      "todoforge.setStatus",
+      "todoforge.github.viewIssue",
+      "todoforge.github.syncStatus",
+      "todoforge.github.removeClosed",
+      "todoforge.github.openProject",
+      "todoforge.github.createFromDraft",
+      "todoforge.github.pickField",
+    ]) {
+      assert.ok(commands.includes(command), command);
+    }
+  });
+
+  it("sets ~status from the command and filters by it, with no network", async () => {
+    api.github.setTransport(async (request) => {
+      requests.push(request);
+      throw new Error("no request expected");
+    }, "test-token");
+    const todo = await vbTodo(api);
+    restore.push(
+      stub(vscode.window, {
+        showQuickPick: async (items) => (await items).find((item) => item.label === "~doing"),
+      }),
+    );
+    await vscode.commands.executeCommand("todoforge.setStatus", element(todo));
+    const document = await vscode.workspace.openTextDocument(vscode.Uri.parse(todo.uri));
+    assert.equal(document.lineAt(0).text, "' TODO(~doing): vb comment");
+    await document.save();
+    const updated = await waitFor(
+      () => api.all().find((match) => match.relativePath === "vb/Module.vb" && match.meta?.status === "doing"),
+      "the TODO with ~doing",
+    );
+    assert.equal(api.github.statusOf(updated.id), "doing");
+    assert.ok(api.query("~doing") >= 1);
+    api.query("");
+    assert.equal(requests.length, 0, "browser mode sends nothing to GitHub");
+  });
+
+  it("marks a TODO done when its issue was closed on GitHub", async () => {
+    const config = vscode.workspace.getConfiguration("todoforge");
+    await config.update("github.mode", "api", vscode.ConfigurationTarget.Workspace);
+    await config.update("github.repository", "example-org/sample-app", vscode.ConfigurationTarget.Workspace);
+    api.github.setTransport(async (request) => {
+      requests.push(request);
+      const body = request.body ?? "";
+      if (request.method === "POST" && request.url.endsWith("/graphql") && body.includes("issueOrPullRequest")) {
+        return {
+          status: 200,
+          headers: {},
+          body: JSON.stringify({
+            data: { repository: { i42: { __typename: "Issue", number: 42, state: "CLOSED", updatedAt: "2026-12-14T00:00:00Z", id: "I_42", assignees: { nodes: [] } } } },
+          }),
+        };
+      }
+      return { status: 404, headers: {}, body: '{"message":"Not Found"}' };
+    }, "test-token");
+    await setLine("' TODO: #42 vb comment");
+    await waitFor(() => api.all().find((match) => match.relativePath === "vb/Module.vb" && /#42/.test(match.text)), "the linked TODO");
+    await vscode.commands.executeCommand("todoforge.github.syncStatus");
+    const document = await vscode.workspace.openTextDocument(vbUri());
+    await waitFor(() => document.lineAt(0).text === "' TODO(~done): #42 vb comment", "~done written");
+    assert.ok(!document.isDirty, "a file that was saved stays saved");
+    assert.ok(requests.every((request) => request.url.startsWith("https://api.github.com/")), "only the fake GitHub API was called");
+    assert.ok(requests.every((request) => request.headers.Authorization === "Bearer test-token"));
+  });
+});
