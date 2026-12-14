@@ -6,7 +6,7 @@
 
 <p align="center">
   <b>Every TODO and FIXME in your code, in one tree, with owners, due dates and a Changes view for your branch.</b><br>
-  Overdue hints and highlights in the editor. Fast on big .NET and web repos. Offline. No account. No telemetry.
+  Overdue hints and highlights in the editor. Fast on big .NET and web repos. Offline by default. No account needed. No telemetry.
 </p>
 
 <p align="center">
@@ -110,6 +110,7 @@ TodoForge runs read-only local git commands (`git diff`, `git ls-files`, `git me
 | `tag:FIXME,BUG` | these tags |
 | `@ayse`, `#perf`, `path:src/api` | owner, label, path |
 | `-word`, `-tag:NOTE` | exclude |
+| `~done`, `status:doing,backlog`, `status:none` | status marker |
 
 Save any filter as a **view**. Built-in views: My TODOs, Overdue, Due dates, New on this branch, Stale, FIXME and BUG, .NET code markers.
 
@@ -143,7 +144,27 @@ Right-click a TODO in the tree, or put the cursor on one and press `Ctrl+.`, and
 
 Review the form and submit it on GitHub. Back in VS Code, paste the new issue number and TodoForge writes it into the comment (`// TODO: #42 cache the lookup`), so the TODO links to its issue from then on.
 
-TodoForge sends nothing itself and needs no sign-in or token: GitHub fills the form from the link. Set `todoforge.github.repository` for another repository or GitHub Enterprise, `todoforge.github.labels` for labels, and `todoforge.github.project` (such as `octo-org/1`) to add each issue to a GitHub project.
+That is the default, `browser` mode: TodoForge sends nothing itself and needs no sign-in or token; GitHub fills the form from the link. Set `todoforge.github.repository` for another repository or GitHub Enterprise, `todoforge.github.labels` for labels, and `todoforge.github.project` (such as `octo-org/1`) to add each issue to a GitHub project.
+
+### Work with GitHub issues inside VS Code (opt-in)
+
+**Offline by default. No account needed. No telemetry.** Everything in this section is off until you set `todoforge.github.mode` to `api`. Then TodoForge uses the GitHub sign-in VS Code already has (the same one as Settings Sync or the GitHub Pull Requests extension); it never asks for or stores a token.
+
+<!-- Screenshot: the Create Issue box with the pencil button (dark theme). -->
+
+- **Create an issue without leaving the editor.** **Create GitHub Issue…** shows one box with the TODO as the title. Press `Enter` to create the issue right away, or the pencil button to edit everything first. The new number is written into the TODO.
+- **Edit the issue in a `NewIssue.md` draft.** The draft has the title on the first line, then Repository, Assignees, Labels (the TODO's tag and labels), Milestone, Projects, Status and Due, then the description with the file, line, commit and the code around the TODO. Labels, assignees, milestones, projects and statuses complete as you type (labels with their colors), and `/` opens a picker. Press **Create Issue** in the editor title bar or `Ctrl+Enter` (`Cmd+Enter`). The draft is deleted afterwards.
+- **Several TODOs become a parent issue with sub-issues.** Select them in the tree. The draft lists one sub-issue per TODO; untick any to leave it out. Each sub-issue takes the project and milestone of the parent and keeps its own labels, status and due date, and each TODO gets its own number.
+- **Status in the comment.** Write `TODO(~doing): …`, or use **Set Status…** in the tree or editor menu: `~todo`, `~backlog`, `~doing`, `~done`. Done TODOs are struck through (change the look with `todoforge.highlighting.statusStyles`), and you can filter with `~done` or `status:doing`. This works offline too. With `todoforge.github.statusMode` set to `tag`, the tag itself changes instead (`TODO` → `DONE`).
+- **Open and closed stay in sync.** Mark a TODO `~done` and its issue closes; close the issue on GitHub and the TODO becomes `~done`; reopen it and the TODO goes back to `~todo`. The first assignee and the project's due date follow the TODO's owner and due date. TodoForge checks when you save a file with linked TODOs, when the window gets focus (at most once a minute) and on **Sync GitHub Issue Status**, and uses conditional requests so an unchanged repository costs almost nothing. A TODO is never deleted by sync; **Remove TODOs Whose Issues Are Closed…** does that only after you confirm.
+- **Read and answer the issue in VS Code.** Click `#42` in the hover card, or right-click the TODO and pick **View GitHub Issue**. You see the description, comments, label and assignee changes and linked pull requests, and you can edit the title and description, change labels, assignees and milestone, comment, and close or reopen the issue.
+- **See the project board.** **Open GitHub Project Board** (tree toolbar) shows the project as a board, a table or a timeline with a Today line, with a filter (`status:Done label:bug -is:closed`) and grouping by status, iteration or milestone. It is read-only; click an issue to open it.
+
+<!-- Screenshot: the NewIssue.md draft with label suggestions. -->
+<!-- Screenshot: the issue view next to the code. -->
+<!-- Screenshot: the project board, timeline tab. -->
+
+Requests go only to GitHub (or your GitHub Enterprise server, which needs `github-enterprise.uri`), only for the repositories of your workspace, and only when you act, save, focus the window or refresh. `api` mode is off in untrusted workspaces.
 
 ### Explain a TODO with AI
 
@@ -177,6 +198,9 @@ The walkthrough opens from **TodoForge: Get Started**. If you already have tags,
 | Copy View as Markdown Checklist / Export View as Markdown… or JSON… | Command Palette, tree menu |
 | Open Ticket | hover, tree menu |
 | Create GitHub Issue… | tree and editor right-click menu, quick fixes, Command Palette |
+| Set Status… | tree and editor right-click menu, Command Palette |
+| Create Issue (in a `NewIssue.md` draft) | `Ctrl+Enter` (`Cmd+Enter`), editor title bar |
+| View GitHub Issue / Sync GitHub Issue Status / Open GitHub Project Board / Remove TODOs Whose Issues Are Closed… | tree menus and Command Palette, in `api` mode |
 | Explain TODO with AI… | tree and editor right-click menu, Command Palette, after you opt in |
 
 ## Settings
@@ -213,17 +237,24 @@ The defaults are meant to be left alone. The ones people change most:
 | `todoforge.github.repository` | `""` | Repository for **Create GitHub Issue…**; empty uses the folder's GitHub remote. |
 | `todoforge.github.labels` | `[]` | Labels for new issues. |
 | `todoforge.github.project` | `""` | Add new issues to this GitHub project, such as `octo-org/1`. |
+| `todoforge.github.mode` | `browser` | `browser` opens GitHub's form, no network. `api` creates and syncs issues with your VS Code GitHub sign-in. |
+| `todoforge.github.statusMode` | `marker` | `marker` writes `~done`; `tag` changes the tag (`TODO` → `DONE`). |
+| `todoforge.github.statusTag` | `{"closeIssue": "done", "reopenIssue": "todo"}` | Which status closes an issue and which one a reopened issue gets. |
+| `todoforge.github.writeStatusToComment` | `true` | Write a status that comes from GitHub into the comment; `false` only shows it in the tree and hover. |
+| `todoforge.github.autoSync` | `true` | Sync on save and window focus in `api` mode; `false` syncs only on the command. |
+| `todoforge.highlighting.statusStyles` | done struck through | Look of each `~status` in the editor: strikethrough, opacity, color, italic. |
 
-All 53 settings are listed in the Settings editor under **TodoForge** (**TodoForge: Open Settings**).
+All 59 settings are listed in the Settings editor under **TodoForge** (**TodoForge: Open Settings**).
 
 ## Privacy
 
-- **No network.** TodoForge makes no HTTP requests. Scanning uses the bundled ripgrep; git features run local, read-only git commands. Ticket links, raw URLs and the GitHub issue form open in your browser only when you click them; nothing is sent until you submit the form on GitHub yourself.
-- **No telemetry, no account, no sign-in.**
+- **No network by default.** TodoForge makes no HTTP requests. Scanning uses the bundled ripgrep; git features run local, read-only git commands. Ticket links, raw URLs and the GitHub issue form open in your browser only when you click them; nothing is sent until you submit the form on GitHub yourself.
+- **GitHub `api` mode is opt-in.** Only with `todoforge.github.mode` set to `api` does TodoForge call the GitHub API, with the GitHub sign-in VS Code already has (scope `repo`, plus `project` when you set a project). It sends what you put in an issue, and reads the issues your TODOs link to, their comments and your project. It never stores a token, never polls in the background, and is off in untrusted workspaces.
+- **No telemetry, no account needed.**
 - **Your data stays in VS Code.** Pins, muted TODOs and saved views live in VS Code's workspace and global state. The last scan result (TODO lines and their metadata, at most 20,000 TODOs) is kept in VS Code's storage for this workspace so the tree opens instantly; it is never written to your repo. Nothing is written to your repo unless you edit a TODO (snooze, set a date, remove) or export a view.
 - **AI is opt-in.** With `todoforge.ai.enabled` on, **Explain TODO with AI** asks for consent once, then sends only the TODO and nearby lines to a chat model you already have in VS Code (for example GitHub Copilot). Off by default, and off in untrusted workspaces.
 - **Chat tools are opt-in.** Off by default; turn on `todoforge.ai.chatTools`. When they are on and you chat with Copilot (or another chat model in VS Code) and the model calls a TodoForge tool, the tool returns TODO lines and their metadata (path, line, tag, text, owner, dates, labels, blame author) from TodoForge's local index to that chat. That chat model, and its provider's terms, then see that data, as with any file you attach. TodoForge makes no request itself, never sends surrounding code, and does nothing when you do not chat.
-- **Untrusted workspaces.** Scanning and highlights work; git, the workspace's custom regex, AI and the chat tools stay off.
+- **Untrusted workspaces.** Scanning and highlights work; git, the workspace's custom regex, AI, the chat tools and GitHub `api` mode stay off.
 
 See [SECURITY.md](https://github.com/onurkarakus/todo-forge/blob/main/SECURITY.md) for how to report a problem.
 

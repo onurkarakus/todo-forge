@@ -4,7 +4,7 @@ TodoForge is a single VS Code extension bundled with esbuild into `dist/extensio
 
 ## Principles
 
-- **Editor-only.** No network, no telemetry, no account. Git is used read-only and locally.
+- **Editor-only.** No network, no telemetry, no account by default. Git is used read-only and locally. The only network code is the opt-in GitHub `api` mode (`features/github*`, `features/issueView`, `features/projectBoard`, `utils/githubApi`), described in [github-issues.md](github-issues.md).
 - **Pure core, thin edges.** Parsing, matching, querying, grouping, git output parsing, pins and insights are pure TypeScript and unit tested without VS Code. VS Code APIs live in `core/`, `features/`, `tree/*Provider.ts`, `highlighting/highlighter.ts` and `controller.ts`.
 - **Quiet by default.** Case-sensitive tags, strict common-word tags, generous excludes, no notifications during scans, Problems and CodeLens off.
 

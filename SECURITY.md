@@ -13,8 +13,9 @@ Please do not open a public issue for a security problem. Use GitHub's private r
 
 ## What it does not do
 
-- No network requests, telemetry, analytics, accounts or sign-in.
-- No remote content in webviews: the Insights panel uses a nonce-based Content Security Policy with `default-src 'none'`.
+- No telemetry or analytics. No network requests, accounts or sign-in by default.
+- Opt-in exception: with `todoforge.github.mode` set to `api` (default `browser`), TodoForge calls the GitHub API (github.com, or your GitHub Enterprise server) with the GitHub sign-in VS Code already has. It asks only for the `repo` scope, plus `project` when you set a GitHub project. It never stores a token. Requests happen only when you create an issue, open an issue or the project board, sync, save a file with linked TODOs, or focus the window. Off in untrusted workspaces.
+- No remote scripts in webviews: the Insights panel, the issue view and the project board use a nonce-based Content Security Policy with `default-src 'none'`. The issue view shows the HTML GitHub renders and sanitizes for issue bodies and comments, and allows images over https.
 
 ## Untrusted workspaces
 

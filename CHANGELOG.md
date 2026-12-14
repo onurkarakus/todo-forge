@@ -2,6 +2,26 @@
 
 All notable changes to TodoForge. Dates are in the Europe/Istanbul time zone.
 
+## [Unreleased]
+
+Work with GitHub issues without leaving VS Code (#2). Offline by default: everything below that talks to GitHub is off until you set `todoforge.github.mode` to `api`.
+
+### Added
+
+- `todoforge.github.mode`: `browser` (default, the 1.6 behavior, no network) or `api`. In `api` mode TodoForge uses the GitHub sign-in VS Code already has; it never asks for or stores a token, and `api` mode is off in untrusted workspaces. GitHub Enterprise works through `github-enterprise.uri`.
+- **Create GitHub Issue…** in `api` mode shows one box with the TODO as the title: `Enter` creates the issue and writes its number into the TODO, the pencil button opens a `NewIssue.md` draft.
+- `NewIssue.md` draft: title, Repository, Assignees, Labels (the TODO's tag and labels), Milestone, Projects, Status, Due and a description with the file, line, commit and code. Values complete as you type (labels with their colors) and `/` opens a picker. **Create Issue** in the editor title bar or `Ctrl+Enter` (`Cmd+Enter`) creates it; the draft is deleted afterwards.
+- Several TODOs selected in the tree become a parent issue with one sub-issue per TODO. Sub-issues take the parent's project and milestone and keep their own labels, status and due date; each TODO gets its own number.
+- TODO status: `TODO(~doing): …` with `~todo`, `~backlog`, `~doing` and `~done`, **Set Status…** in the tree and editor menus, `~done` and `status:doing,backlog` / `status:none` filters, and done TODOs struck through (`todoforge.highlighting.statusStyles`). Works offline too. `todoforge.github.statusMode` set to `tag` changes the tag instead (`TODO` → `DONE`).
+- Open and closed state stays in sync in `api` mode: a `~done` TODO closes its issue, a closed issue makes its TODO `~done`, a reopened one makes it `~todo` again (`todoforge.github.statusTag`). The first assignee and the project's due date follow too. Sync runs on save, on window focus (at most once a minute) and on **Sync GitHub Issue Status**, with conditional requests (`todoforge.github.autoSync`, `todoforge.github.writeStatusToComment`). Sync never deletes a TODO; **Remove TODOs Whose Issues Are Closed…** does after you confirm.
+- **View GitHub Issue** (and `#42` in the hover card) opens the issue next to the code: description, comments, label and assignee changes, linked pull requests. Edit the title and description, labels, assignees and milestone, comment, close or reopen.
+- **Open GitHub Project Board** shows the GitHub project as a board, a table or a timeline, with a filter and grouping by status, iteration or milestone. Read-only.
+
+### Changed
+
+- The saved TODO index moved to a new file version, so the first start after updating rescans the workspace once.
+- The tagline is now "Offline by default. No account needed. No telemetry."
+
 ## [1.6.0] - 2026-12-12
 
 Turn a TODO into a GitHub issue.

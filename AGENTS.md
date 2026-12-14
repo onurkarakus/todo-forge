@@ -10,9 +10,9 @@ Target: Large codebases including .NET solutions.
 
 TodoForge is **editor-only, for individual developers**:
 
-- Offline. No network requests, no telemetry, no account, no sign-in.
+- Offline by default. No network requests, no telemetry, no account, no sign-in. The one exception is opt-in GitHub issues (`todoforge.github.mode` = `api`, default `browser`): only then, only to the GitHub API, only on a user action, window focus or Refresh, with VS Code's own GitHub sign-in. TodoForge never stores a token. Off in untrusted workspaces.
 - Local, read-only git only (`diff`, `ls-files`, `merge-base`, `blame`, `check-ignore`, `config`, `branch -r --contains`). Never fetch or push.
-- No team, CI, CLI or SARIF features. Issue trackers are links only: ticket links and **Create GitHub Issue…** open a URL in the browser, and the user submits there. No issue-tracker API calls, tokens or sync. Say no to them in reviews.
+- No team, CI, CLI or SARIF features. Issue trackers: ticket links, and **Create GitHub Issue…**, which opens a URL in the browser by default. GitHub is the only issue tracker with API calls, and only in `api` mode (create issues and sub-issues, open/closed sync, the issue view, a read-only project board; see `docs/github-issues.md`). A TODO is never deleted by sync. Say no to other trackers, background polling and stored tokens in reviews.
 - AI features stay opt-in (`todoforge.ai.enabled`, default `false`) and only use `vscode.lm`.
 - Chat tools (`features/chatTools`, `tools/todoTools`) stay read-only, return only indexed TODO data (never surrounding code), cap their output, are opt-in (`todoforge.ai.chatTools`, default `false`), and stay off in untrusted workspaces. Feature-detect any `vscode.lm` API newer than the `engines` version.
 
@@ -101,7 +101,7 @@ export const scanWorkspace = async (
 - Never commit `.vsix`, `node_modules`, or any secrets.
 - Do not use global prototype modifications (especially `RegExp`).
 - Do not introduce heavy dependencies without justification.
-- No telemetry and no network calls. Do not add either.
+- No telemetry. No network calls outside `todoforge.github.mode` = `api` (`features/github*`, `features/issueView`, `features/projectBoard`); do not add others.
 
 ## Testing
 
