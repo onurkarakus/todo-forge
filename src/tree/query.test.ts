@@ -85,6 +85,20 @@ describe("query", () => {
     assert.equal(isMine(matches[3]!, context), false);
   });
 
+  it("filters by status with ~word and status:", () => {
+    const withStatus = [
+      match("1", { meta: { status: "doing", labels: [] } }),
+      match("2", { meta: { status: "done", labels: [] } }),
+      match("3"),
+    ];
+    const pick = (query: string): string[] => filterByQuery(withStatus, query, context).map((item) => item.id);
+    assert.deepEqual(pick("~done"), ["2"]);
+    assert.deepEqual(pick("-~done"), ["1", "3"]);
+    assert.deepEqual(pick("status:doing,done"), ["1", "2"]);
+    assert.deepEqual(pick("status:none"), ["3"]);
+    assert.deepEqual(pick("~DOING"), ["1"]);
+  });
+
   it("knows when blame is needed", () => {
     assert.equal(queryNeedsBlame("is:mine"), true);
     assert.equal(queryNeedsBlame("@onur"), true);
