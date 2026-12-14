@@ -58,6 +58,8 @@ export interface TodoMeta {
   /** A relative due date as written (`+7d`, `tomorrow`, `friday`); resolve it with a quick fix. */
   relativeDue?: string;
   priority?: Priority;
+  /** Work status written as `~doing` (lower case), see `syntax/status`. */
+  status?: string;
   labels: string[];
 }
 

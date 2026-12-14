@@ -8,6 +8,7 @@ import {
   daysUntil,
   isIsoDate,
   parseMetadata,
+  parseStatus,
   parsePriority,
   rewriteMetadata,
   serializeMetadata,
@@ -68,6 +69,21 @@ describe("metadata", () => {
     assert.equal(parsed.length, "(#api, !low, 2027-01-05, @onur, extra)".length);
     assert.deepEqual(parseMetadata(": no meta"), { length: 0 });
     assert.deepEqual(parseMetadata("(a(b))"), { length: 0 });
+  });
+
+  it("reads a ~status marker next to the other fields", () => {
+    assert.equal(parseStatus("~Doing"), "doing");
+    assert.equal(parseStatus("~"), undefined);
+    assert.equal(parseStatus("done"), undefined);
+    const parsed = parseMetadata("(onur, ~done, 2026-12-20, !high, #ui)");
+    assert.deepEqual(parsed.meta, { owner: "onur", due: "2026-12-20", priority: "high", status: "done", labels: ["ui"] });
+    assert.equal(parseMetadata("(~doing)").meta?.owner, undefined);
+  });
+
+  it("writes and removes the status first", () => {
+    assert.equal(serializeMetadata({ labels: ["ui"], owner: "onur", status: "doing" }), "(~doing, onur, #ui)");
+    assert.equal(rewriteMetadata("// TODO: fix", 3, "TODO", { status: "backlog" }), "// TODO(~backlog): fix");
+    assert.equal(rewriteMetadata("// TODO(~done, onur): fix", 3, "TODO", { status: null }), "// TODO(onur): fix");
   });
 
   it("serializes in a stable order", () => {
