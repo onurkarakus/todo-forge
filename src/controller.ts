@@ -23,6 +23,7 @@ import type { CardContext } from "./features/todoCard";
 import { createGitContext } from "./git/gitContext";
 import { hideFromTree } from "./highlighting/palette";
 import { competingCommentHighlighter, createHighlighter } from "./highlighting/highlighter";
+import { createStatusDecorations } from "./highlighting/statusDecorations";
 import { logError, logInfo } from "./logger";
 import { fingerprint, isPinned, pinFromMatch, reorderPins, resolvePin } from "./pins/pins";
 import { snoozeDate, todayIso } from "./syntax/metadata";
@@ -182,8 +183,9 @@ export const createController = (
   };
 
   const highlighter = createHighlighter(matchesFor, () => engine.index.countsByTag().keys(), () => engine.settings);
+  const statusDecorations = createStatusDecorations(matchesFor, () => engine.settings.highlightingEnabled);
   const problems = createProblems(services);
-  disposables.push(highlighter, problems);
+  disposables.push(highlighter, statusDecorations, problems);
 
   const labelFormat = (): string => {
     const settings = engine.settings;
@@ -329,6 +331,7 @@ export const createController = (
     } else {
       highlighter.paint();
     }
+    statusDecorations.paint();
   };
 
   // ---- helpers -------------------------------------------------------------

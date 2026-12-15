@@ -1643,6 +1643,37 @@
           "markdownDescription": "%config.highlighting.border%",
           "order": 26
         },
+        "todoforge.highlighting.statusStyles": {
+          "type": "object",
+          "default": {
+            "done": {
+              "strikethrough": true,
+              "opacity": 0.6
+            }
+          },
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "strikethrough": {
+                "type": "boolean"
+              },
+              "opacity": {
+                "type": "number",
+                "minimum": 0.1,
+                "maximum": 1
+              },
+              "color": {
+                "type": "string"
+              },
+              "italic": {
+                "type": "boolean"
+              }
+            },
+            "additionalProperties": false
+          },
+          "markdownDescription": "%config.highlighting.statusStyles%",
+          "order": 27
+        },
         "todoforge.commentMarkers.enabled": {
           "type": "boolean",
           "default": true,
