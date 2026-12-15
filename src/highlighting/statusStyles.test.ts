@@ -22,4 +22,10 @@ describe("status styles", () => {
     assert.equal(parseStatusStyles(undefined).size, 0);
     assert.equal(parseStatusStyles("done").size, 0);
   });
+
+  it("turns the done style off when the user sets it back to plain", () => {
+    // VS Code merges object settings with the default, so `{}` alone keeps done struck through.
+    const styles = parseStatusStyles({ done: { strikethrough: false, opacity: 1 } });
+    assert.equal(styles.has("done"), false);
+  });
 });

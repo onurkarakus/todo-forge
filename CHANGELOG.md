@@ -7,6 +7,8 @@ All notable changes to TodoForge. Dates are in the Europe/Istanbul time zone.
 ### Added
 
 - Work status in the metadata: `TODO(~doing): …` with `~todo`, `~backlog`, `~doing` or `~done`. The tree shows it after the TODO, the hover card has a Status row, and the filter takes `~done`, `-~done`, `status:doing,backlog` and `status:none` (#2).
+- **Set Status…** in the tree and editor right-click menus and on the hover card. It works on several selected TODOs at once and can clear the status.
+- Done TODOs are struck through and dimmed in the editor. `todoforge.highlighting.statusStyles` sets the look per status (`strikethrough`, `opacity`, `color`, `italic`); `"done": { "strikethrough": false, "opacity": 1 }` turns it off.
 
 ### Changed
 
