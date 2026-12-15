@@ -13,7 +13,7 @@ import { registerCodeActions } from "./features/codeActions";
 import { createGitHubIssue } from "./features/githubIssue";
 import { registerCompletion } from "./features/completion";
 import { createProblems } from "./features/diagnostics";
-import { applyMetadataToAll, insertTodo, pickDueDate, pickPriority, relativeDateEdits, removeTodo } from "./features/editing";
+import { applyMetadataToAll, insertTodo, pickDueDate, pickPriority, pickStatus, relativeDateEdits, removeTodo } from "./features/editing";
 import { registerHover } from "./features/hover";
 import { importSettings, todoTreePatch } from "./features/importSettings";
 import { createInsightsPanel } from "./features/insightsPanel";
@@ -867,6 +867,16 @@ export const createController = (
     const priority = await pickPriority(matches.length === 1 ? matches[0]?.meta?.priority : undefined);
     if (priority !== undefined) {
       await applyMetadataToAll(matches, () => ({ priority }));
+    }
+  });
+  register("todoforge.setStatus", async (arg: unknown, selection: unknown) => {
+    const matches = matchesFromArgs(arg, selection, true).filter((match) => match.kind === "tag");
+    if (matches.length === 0) {
+      return;
+    }
+    const status = await pickStatus(matches.length === 1 ? matches[0]?.meta?.status : undefined);
+    if (status !== undefined) {
+      await applyMetadataToAll(matches, () => ({ status }));
     }
   });
   const assignOwner = async (matches: readonly TodoMatch[], owner: string): Promise<void> => {

@@ -26,6 +26,7 @@
   "command.snooze": "Ertele…",
   "command.setDueDate": "Son Tarih Belirle…",
   "command.setPriority": "Öncelik Belirle…",
+  "command.setStatus": "Durumu Ayarla…",
   "command.assignToMe": "Bana Ata",
   "command.assignOwner": "Sahip Ata…",
   "command.resolveRelativeDates": "Bu Dosyadaki Göreli Son Tarihleri Dönüştür",

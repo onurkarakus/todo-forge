@@ -26,6 +26,7 @@
   "command.snooze": "Snooze…",
   "command.setDueDate": "Set Due Date…",
   "command.setPriority": "Set Priority…",
+  "command.setStatus": "Set Status…",
   "command.assignToMe": "Assign to Me",
   "command.assignOwner": "Assign Owner…",
   "command.resolveRelativeDates": "Convert Relative Due Dates in This File",

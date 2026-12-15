@@ -361,6 +361,12 @@
         "icon": "$(flame)"
       },
       {
+        "command": "todoforge.setStatus",
+        "title": "%command.setStatus%",
+        "category": "TodoForge",
+        "icon": "$(circle-large-outline)"
+      },
+      {
         "command": "todoforge.assignToMe",
         "title": "%command.assignToMe%",
         "category": "TodoForge",
@@ -620,6 +626,11 @@
           "group": "1_edit@3"
         },
         {
+          "command": "todoforge.setStatus",
+          "when": "viewItem =~ /^match(-pinned)?(-ticket)?$/",
+          "group": "1_edit@5"
+        },
+        {
           "command": "todoforge.assignToMe",
           "when": "viewItem =~ /^match(-pinned)?(-ticket)?$/",
           "group": "1_edit@4"
@@ -704,6 +715,10 @@
         {
           "command": "todoforge.setPriority",
           "group": "1_edit@3"
+        },
+        {
+          "command": "todoforge.setStatus",
+          "group": "1_edit@5"
         },
         {
           "command": "todoforge.assignToMe",

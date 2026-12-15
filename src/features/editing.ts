@@ -187,6 +187,32 @@ export const pickPriority = async (current?: Priority): Promise<Priority | null 
   return picked ? picked.value : undefined;
 };
 
+/** Work statuses offered by **Set Status…**; any other `~word` still works when typed. */
+export const KNOWN_STATUSES = ["todo", "backlog", "doing", "done"] as const;
+
+/** Returns the picked status, null to clear it, or undefined when cancelled. */
+export const pickStatus = async (current?: string): Promise<string | null | undefined> => {
+  type StatusItem = vscode.QuickPickItem & { value: string | null };
+  const labels: Record<string, string> = {
+    todo: vscode.l10n.t("To do"),
+    backlog: vscode.l10n.t("Backlog"),
+    doing: vscode.l10n.t("Doing"),
+    done: vscode.l10n.t("Done"),
+  };
+  const items: StatusItem[] = KNOWN_STATUSES.map((value) => ({
+    label: `~${value}`,
+    description: labels[value],
+    value,
+  }));
+  if (current) {
+    items.push({ label: `$(close) ${vscode.l10n.t("Clear status")}`, value: null });
+  }
+  const picked = await vscode.window.showQuickPick(items, {
+    placeHolder: current ? vscode.l10n.t("Status (now ~{0})", current) : vscode.l10n.t("Status"),
+  });
+  return picked ? picked.value : undefined;
+};
+
 /** Inserts a TODO comment above the cursor line as a snippet. */
 export const insertTodo = async (
   editor: vscode.TextEditor,
