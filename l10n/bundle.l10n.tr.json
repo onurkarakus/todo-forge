@@ -195,5 +195,11 @@
   "Convert {0} to {1}": "{0} değerini {1} olarak yaz",
   "cell": "hücre",
   "The notebook cell no longer exists.": "Notebook hücresi artık yok.",
-  "Status": "Durum"
+  "Status": "Durum",
+  "To do": "Yapılacak",
+  "Backlog": "Bekleyen",
+  "Doing": "Yapılıyor",
+  "Done": "Bitti",
+  "Clear status": "Durumu temizle",
+  "Status (now ~{0})": "Durum (şu an ~{0})"
 }

@@ -361,6 +361,12 @@
         "icon": "$(flame)"
       },
       {
+        "command": "todoforge.setStatus",
+        "title": "%command.setStatus%",
+        "category": "TodoForge",
+        "icon": "$(circle-large-outline)"
+      },
+      {
         "command": "todoforge.assignToMe",
         "title": "%command.assignToMe%",
         "category": "TodoForge",
@@ -620,6 +626,11 @@
           "group": "1_edit@3"
         },
         {
+          "command": "todoforge.setStatus",
+          "when": "viewItem =~ /^match(-pinned)?(-ticket)?$/",
+          "group": "1_edit@5"
+        },
+        {
           "command": "todoforge.assignToMe",
           "when": "viewItem =~ /^match(-pinned)?(-ticket)?$/",
           "group": "1_edit@4"
@@ -704,6 +715,10 @@
         {
           "command": "todoforge.setPriority",
           "group": "1_edit@3"
+        },
+        {
+          "command": "todoforge.setStatus",
+          "group": "1_edit@5"
         },
         {
           "command": "todoforge.assignToMe",
@@ -1627,6 +1642,37 @@
           "default": false,
           "markdownDescription": "%config.highlighting.border%",
           "order": 26
+        },
+        "todoforge.highlighting.statusStyles": {
+          "type": "object",
+          "default": {
+            "done": {
+              "strikethrough": true,
+              "opacity": 0.6
+            }
+          },
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "strikethrough": {
+                "type": "boolean"
+              },
+              "opacity": {
+                "type": "number",
+                "minimum": 0.1,
+                "maximum": 1
+              },
+              "color": {
+                "type": "string"
+              },
+              "italic": {
+                "type": "boolean"
+              }
+            },
+            "additionalProperties": false
+          },
+          "markdownDescription": "%config.highlighting.statusStyles%",
+          "order": 27
         },
         "todoforge.commentMarkers.enabled": {
           "type": "boolean",

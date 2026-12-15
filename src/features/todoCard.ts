@@ -32,6 +32,7 @@ export const CARD_COMMANDS = [
   "todoforge.revealInTree",
   "todoforge.mute",
   "todoforge.openTicket",
+  "todoforge.setStatus",
 ];
 
 const commandLink = (title: string, command: string, args: unknown[]): string => {
@@ -135,6 +136,7 @@ export const todoCard = (match: TodoMatch, context: CardContext): vscode.Markdow
       commandLink(`$(clock) ${vscode.l10n.t("Snooze 1 week")}`, "todoforge.snooze", [id, 7]),
       commandLink(`$(calendar) ${vscode.l10n.t("Due date")}`, "todoforge.setDueDate", [id]),
       commandLink(`$(flame) ${vscode.l10n.t("Priority")}`, "todoforge.setPriority", [id]),
+      commandLink(`$(circle-large-outline) ${vscode.l10n.t("Status")}`, "todoforge.setStatus", [id]),
       commandLink(`$(list-tree) ${vscode.l10n.t("Show in tree")}`, "todoforge.revealInTree", [id]),
     ];
     markdown.appendMarkdown(`\n\n---\n\n${links.join(" &nbsp; ")}`);

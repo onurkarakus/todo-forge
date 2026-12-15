@@ -34,7 +34,7 @@ describe("TodoForge in VS Code", function () {
 
   it("registers its commands", async () => {
     const commands = await vscode.commands.getCommands(true);
-    for (const id of ["todoforge.filter", "todoforge.showInsights", "todoforge.importSettings", "todoforge.snooze", "todoforge.goToNext"]) {
+    for (const id of ["todoforge.filter", "todoforge.showInsights", "todoforge.importSettings", "todoforge.snooze", "todoforge.goToNext", "todoforge.setStatus"]) {
       assert.ok(commands.includes(id), id);
     }
   });
@@ -372,6 +372,26 @@ describe("TodoForge in VS Code", function () {
       await chatTools(undefined);
     }
     await waitFor(async () => /turned off/.test(await toolText("todoforge_listTodos", {})), "tools off again");
+  });
+
+  it("sets a status from the Set Status picker", async () => {
+    const todo = await waitFor(
+      () => api.all().find((match) => match.relativePath === "vb/Module.vb" && match.text === "vb comment"),
+      "the vb TODO",
+    );
+    const showQuickPick = vscode.window.showQuickPick;
+    vscode.window.showQuickPick = async (items) => (await items).find((item) => item.label === "~doing");
+    try {
+      const element = { type: "view", node: { id: todo.id, kind: "match", label: todo.text, count: 1, match: todo, children: [] } };
+      await vscode.commands.executeCommand("todoforge.setStatus", element);
+    } finally {
+      vscode.window.showQuickPick = showQuickPick;
+    }
+    const document = await vscode.workspace.openTextDocument(vscode.Uri.parse(todo.uri));
+    assert.equal(document.lineAt(0).text, "' TODO(~doing): vb comment");
+    await vscode.window.showTextDocument(document);
+    await vscode.commands.executeCommand("undo");
+    assert.equal(document.lineAt(0).text, "' TODO: vb comment");
   });
 
   it("opens Insights", async () => {

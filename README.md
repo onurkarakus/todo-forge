@@ -76,7 +76,7 @@ TodoForge can also color `// !` (alert), `// ?` (question), `// *` (highlight) a
 // TODO(~doing): split the importer
 ```
 
-- `~todo`, `~backlog`, `~doing` or `~done` marks where the work stands. The tree and the hover card show it, and the filter takes `~done` or `status:doing,backlog` (`status:none` for TODOs without one).
+- `~todo`, `~backlog`, `~doing` or `~done` marks where the work stands. The tree and the hover card show it, and the filter takes `~done` or `status:doing,backlog` (`status:none` for TODOs without one). **Set Status…** in the tree, the editor right-click menu and the hover card writes it for you. Done TODOs are struck through in the editor; change that with `todoforge.highlighting.statusStyles`.
 - Overdue and due-soon TODOs show a hint at the end of the line (`overdue 6d`, `due in 3d · !high`).
 - **Relative dates.** Inside `TODO(…)`, type `+7d`, `+2w`, `+1m`, `today`, `tomorrow` or a weekday name (`monday` … `sunday`, English) and accept the completion to insert the real date. Already wrote `TODO(me, +7d)`? The **Convert +7d to 2026-11-28** quick fix (`Ctrl+.`) or **TodoForge: Convert Relative Due Dates in This File** writes the ISO date into the comment. A weekday means the next one, never today; `+1m` keeps the day of the month (Jan 31 + 1m is the last day of February).
 
@@ -168,7 +168,7 @@ The walkthrough opens from **TodoForge: Get Started**. If you already have tags,
 | Go to Previous TODO in File | `Ctrl+Alt+PageUp` (`Cmd+Alt+PageUp`) |
 | Filter… (when the tree has focus) | `Ctrl+Alt+F` (`Cmd+Alt+F`) |
 | Quick fixes on a TODO | `Ctrl+.` (`Cmd+.`) |
-| Snooze / Set Due Date / Set Priority / Assign to Me / Assign Owner… / Pin / Mute on many TODOs | select them in the tree, right-click |
+| Snooze / Set Due Date / Set Priority / Set Status / Assign to Me / Assign Owner… / Pin / Mute on many TODOs | select them in the tree, right-click |
 | Convert Relative Due Dates in This File | Command Palette, editor right-click menu |
 | Go to TODO… | Command Palette |
 | Show My TODOs / Show All TODOs | Command Palette, tree toolbar |
@@ -198,6 +198,7 @@ The defaults are meant to be left alone. The ones people change most:
 | `todoforge.highlighting.style` | `tag` | `tag`, `text` (tag and the text after it), `comment` or `line`. |
 | `todoforge.highlighting.inlineHints` | `true` | `overdue 3d` after the line. |
 | `todoforge.highlighting.tags` | `{}` | Per-tag colors, icons, ruler, `hideFromTree`, opacity, border. |
+| `todoforge.highlighting.statusStyles` | `done` struck through | Per-status look: `strikethrough`, `opacity`, `color`, `italic`. |
 | `todoforge.highlighting.gutterIcons` | `true` | Gutter icon next to each TODO. |
 | `todoforge.commentMarkers.enabled` | `true` | Color `// !`, `// ?`, `// *` and `////` markers in the editor. |
 | `todoforge.general.ticketUrl` | `""` | URL template for `#123` / `JIRA-123`. Opens in the browser on click. |
@@ -217,7 +218,7 @@ The defaults are meant to be left alone. The ones people change most:
 | `todoforge.github.labels` | `[]` | Labels for new issues. |
 | `todoforge.github.project` | `""` | Add new issues to this GitHub project, such as `octo-org/1`. |
 
-All 53 settings are listed in the Settings editor under **TodoForge** (**TodoForge: Open Settings**).
+All 54 settings are listed in the Settings editor under **TodoForge** (**TodoForge: Open Settings**).
 
 ## Privacy
 

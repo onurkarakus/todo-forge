@@ -13,7 +13,7 @@ import { registerCodeActions } from "./features/codeActions";
 import { createGitHubIssue } from "./features/githubIssue";
 import { registerCompletion } from "./features/completion";
 import { createProblems } from "./features/diagnostics";
-import { applyMetadataToAll, insertTodo, pickDueDate, pickPriority, relativeDateEdits, removeTodo } from "./features/editing";
+import { applyMetadataToAll, insertTodo, pickDueDate, pickPriority, pickStatus, relativeDateEdits, removeTodo } from "./features/editing";
 import { registerHover } from "./features/hover";
 import { importSettings, todoTreePatch } from "./features/importSettings";
 import { createInsightsPanel } from "./features/insightsPanel";
@@ -23,6 +23,7 @@ import type { CardContext } from "./features/todoCard";
 import { createGitContext } from "./git/gitContext";
 import { hideFromTree } from "./highlighting/palette";
 import { competingCommentHighlighter, createHighlighter } from "./highlighting/highlighter";
+import { createStatusDecorations } from "./highlighting/statusDecorations";
 import { logError, logInfo } from "./logger";
 import { fingerprint, isPinned, pinFromMatch, reorderPins, resolvePin } from "./pins/pins";
 import { snoozeDate, todayIso } from "./syntax/metadata";
@@ -182,8 +183,9 @@ export const createController = (
   };
 
   const highlighter = createHighlighter(matchesFor, () => engine.index.countsByTag().keys(), () => engine.settings);
+  const statusDecorations = createStatusDecorations(matchesFor, () => engine.settings.highlightingEnabled);
   const problems = createProblems(services);
-  disposables.push(highlighter, problems);
+  disposables.push(highlighter, statusDecorations, problems);
 
   const labelFormat = (): string => {
     const settings = engine.settings;
@@ -329,6 +331,7 @@ export const createController = (
     } else {
       highlighter.paint();
     }
+    statusDecorations.paint();
   };
 
   // ---- helpers -------------------------------------------------------------
@@ -867,6 +870,16 @@ export const createController = (
     const priority = await pickPriority(matches.length === 1 ? matches[0]?.meta?.priority : undefined);
     if (priority !== undefined) {
       await applyMetadataToAll(matches, () => ({ priority }));
+    }
+  });
+  register("todoforge.setStatus", async (arg: unknown, selection: unknown) => {
+    const matches = matchesFromArgs(arg, selection, true).filter((match) => match.kind === "tag");
+    if (matches.length === 0) {
+      return;
+    }
+    const status = await pickStatus(matches.length === 1 ? matches[0]?.meta?.status : undefined);
+    if (status !== undefined) {
+      await applyMetadataToAll(matches, () => ({ status }));
     }
   });
   const assignOwner = async (matches: readonly TodoMatch[], owner: string): Promise<void> => {
