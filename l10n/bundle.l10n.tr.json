@@ -201,5 +201,17 @@
   "Doing": "Yapılıyor",
   "Done": "Bitti",
   "Clear status": "Durumu temizle",
-  "Status (now ~{0})": "Durum (şu an ~{0})"
+  "Status (now ~{0})": "Durum (şu an ~{0})",
+  "To sign in to {0}, set github-enterprise.uri to {1}.": "{0} için giriş yapmak üzere github-enterprise.uri ayarını {1} yapın.",
+  "GitHub did not accept the last sign-in. Sign in again to create the issue.": "GitHub son girişi kabul etmedi. Issue'yu oluşturmak için yeniden giriş yapın.",
+  "GitHub request failed: {0}": "GitHub isteği başarısız oldu: {0}",
+  "GitHub did not accept your sign-in for {0}. Sign in again.": "GitHub, {0} için girişinizi kabul etmedi. Yeniden giriş yapın.",
+  "GitHub refused the request for {0}: {1}. If the organization uses single sign-on, authorize your sign-in for it on GitHub.": "GitHub {0} isteğini reddetti: {1}. Kuruluş tek oturum açma (SSO) kullanıyorsa girişinizi GitHub'da bu kuruluş için yetkilendirin.",
+  "{0} was not found, or your GitHub account has no access to it. {1}": "{0} bulunamadı ya da GitHub hesabınızın erişimi yok. {1}",
+  "GitHub's rate limit is reached. Try again after {0}.": "GitHub istek sınırına ulaşıldı. {0} sonrasında yeniden deneyin.",
+  "GitHub's rate limit is reached. Try again in a few minutes.": "GitHub istek sınırına ulaşıldı. Birkaç dakika sonra yeniden deneyin.",
+  "Issues are turned off in {0}.": "{0} deposunda issue'lar kapalı.",
+  "GitHub did not accept the issue: {0}": "GitHub issue'yu kabul etmedi: {0}",
+  "Could not reach GitHub: {0}": "GitHub'a ulaşılamadı: {0}",
+  "GitHub answered with an error: {0}": "GitHub hata döndürdü: {0}"
 }
