@@ -1,11 +1,14 @@
 import * as vscode from "vscode";
 
+import { createWithApi } from "./githubCreate";
 import { linkIssue, offerTicketUrl } from "./githubLink";
+import { apiModeFor } from "./githubSession";
 
 import type { GitContext, IssueFacts } from "../git/gitContext";
 import { logError } from "../logger";
 import type { TodoMatch } from "../types";
 import {
+  issueTitle,
   issueUrlFor,
   parseIssueNumber,
   parseRepositorySetting,
@@ -145,12 +148,39 @@ export const createGitHubIssue = async (deps: IssueDeps, matches: readonly TodoM
   }
 
   const items = matches.map((match) => itemOf(match, facts.get(match.id), target.fromRemote));
+  const openForm = (): Promise<void> => openIssueForm(deps, matches, items, target);
+  if (apiModeFor(folderUriOf(first))) {
+    const firstItem = items[0];
+    await createWithApi({
+      matches,
+      items,
+      repo: target.repo,
+      title: matches.length > 1 || !firstItem ? defaultTitle(items) : issueTitle(firstItem),
+      ticketUrl: deps.ticketUrl,
+      openBrowser: openForm,
+    });
+    return;
+  }
+  await openForm();
+};
+
+/** A title for one issue that lists several TODOs. */
+const defaultTitle = (items: readonly IssueItem[]): string => {
+  const folder = commonFolder(items.map((item) => item.path));
+  return folder ? vscode.l10n.t("TODOs in {0}", folder) : vscode.l10n.t("{0} TODOs", items.length);
+};
+
+/** The 1.6 flow: the filled form in the browser, then the number pasted back. */
+const openIssueForm = async (deps: IssueDeps, matches: readonly TodoMatch[], items: readonly IssueItem[], target: Target): Promise<void> => {
+  const first = matches[0];
+  if (!first) {
+    return;
+  }
   let title: string | undefined;
   if (matches.length > 1) {
-    const folder = commonFolder(items.map((item) => item.path));
     title = await vscode.window.showInputBox({
       prompt: vscode.l10n.t("Title of the issue for {0} TODOs", matches.length),
-      value: folder ? vscode.l10n.t("TODOs in {0}", folder) : vscode.l10n.t("{0} TODOs", matches.length),
+      value: defaultTitle(items),
       ignoreFocusOut: true,
     });
     if (title === undefined) {

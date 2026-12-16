@@ -213,5 +213,19 @@
   "Issues are turned off in {0}.": "{0} deposunda issue'lar kapalı.",
   "GitHub did not accept the issue: {0}": "GitHub issue'yu kabul etmedi: {0}",
   "Could not reach GitHub: {0}": "GitHub'a ulaşılamadı: {0}",
-  "GitHub answered with an error: {0}": "GitHub hata döndürdü: {0}"
+  "GitHub answered with an error: {0}": "GitHub hata döndürdü: {0}",
+  "Open in Browser Instead": "Bunun Yerine Tarayıcıda Aç",
+  "Create Issue in {0}": "{0} içinde Issue Oluştur",
+  "Issue title": "Issue başlığı",
+  "GitHub: {0}": "GitHub: {0}",
+  "Creating the issue…": "Issue oluşturuluyor…",
+  "GitHub sign-in was cancelled. No issue was created.": "GitHub girişi iptal edildi. Issue oluşturulmadı.",
+  "Sign In Again": "Yeniden Giriş Yap",
+  "Use Browser Form": "Tarayıcı Formunu Kullan",
+  "Open Issue": "Issue'yu Aç",
+  "Created #{0} in {1} and added it to the TODO.": "{1} içinde #{0} oluşturuldu ve TODO'ya eklendi.",
+  "Created #{0} in {1}.": "{1} içinde #{0} oluşturuldu.",
+  "Create Issue in {0} for {1} TODOs": "{0} içinde {1} TODO için Issue Oluştur",
+  "Press Enter to create the issue, or Escape to cancel.": "Issue'yu oluşturmak için Enter'a, vazgeçmek için Escape'e basın.",
+  "Type a title first.": "Önce bir başlık yazın."
 }
