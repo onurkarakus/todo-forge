@@ -225,6 +225,35 @@ export const checklistLine = (repo: GitHubRepo, item: IssueItem): string => {
   return `- [ ] ${item.tag}: ${text} · ${where(repo, item)}${suffix}`;
 };
 
+/** GitHub refuses issue bodies over 65,536 characters; stay well below. */
+export const MAX_ISSUE_BODY_LENGTH = 60000;
+
+/**
+ * The body of an issue created through the API: the single-TODO body, or a
+ * task list for several, cut with "…and N more" when it would be too long.
+ */
+export const issueBody = (repo: GitHubRepo, items: readonly IssueItem[]): { body: string; included: number } => {
+  const first = items[0];
+  if (!first) {
+    return { body: "", included: 0 };
+  }
+  if (items.length === 1) {
+    return { body: singleIssueBody(repo, first).slice(0, MAX_ISSUE_BODY_LENGTH), included: 1 };
+  }
+  const lines: string[] = [];
+  let size = 0;
+  for (const item of items) {
+    const line = checklistLine(repo, item);
+    if (lines.length > 0 && size + line.length + 40 > MAX_ISSUE_BODY_LENGTH) {
+      break;
+    }
+    lines.push(line);
+    size += line.length + 1;
+  }
+  const rest = items.length - lines.length;
+  return { body: rest > 0 ? [...lines, "", `…and ${rest} more.`].join("\n") : lines.join("\n"), included: lines.length };
+};
+
 export const newIssueUrl = (repo: GitHubRepo, fields: IssueFields): string => {
   const params = new URLSearchParams();
   params.set("title", fields.title);

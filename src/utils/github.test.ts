@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "mocha";
 
 import {
+  issueBody,
   issueUrlFor,
   MAX_ISSUE_URL_LENGTH,
   newIssueUrl,
@@ -118,6 +119,22 @@ describe("github", () => {
     assert.equal(params(url).get("title"), "Price service cleanup");
     const two = params(issueUrlFor(repo, [item, item]).url);
     assert.equal(two.get("title"), "2 TODOs");
+  });
+
+  it("builds the API issue body: one TODO as is, several as a task list", () => {
+    assert.equal(issueBody(repo, []).included, 0);
+    const one = issueBody(repo, [item]);
+    assert.equal(one.included, 1);
+    assert.doesNotMatch(one.body, /- \[ \]/);
+    const two = issueBody(repo, [item, { ...item, line: 9 }]);
+    assert.equal(two.included, 2);
+    assert.equal(two.body.split("\n").length, 2);
+    const long = "x".repeat(2000);
+    const many = Array.from({ length: 100 }, (_, index) => ({ ...item, text: `${long} ${index}`, line: index + 1 }));
+    const cut = issueBody(repo, many);
+    assert.ok(cut.body.length <= 60000, String(cut.body.length));
+    assert.ok(cut.included > 1 && cut.included < 100);
+    assert.match(cut.body, new RegExp(`…and ${100 - cut.included} more\\.$`));
   });
 
   it("reads an issue number or URL", () => {
