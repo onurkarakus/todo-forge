@@ -139,7 +139,7 @@
   "tool.get.userDescription": "Details of one TODO: owner, due date, priority, labels, git author and age, and whether it is new.",
   "ext.displayName": "TodoForge – TODO Tree, Highlights & Due Dates",
   "ext.description": "TODO tree and FIXME highlighter with owners and due dates written in the comment. Spot overdue TODOs, review the TODOs your branch added in a Changes view, and get theme-aware highlights. Offline, no account, no telemetry.",
-  "ext.untrusted": "In untrusted workspaces TodoForge scans and highlights, but does not run git, ignores a workspace custom regex and turns AI help and chat tools off.",
+  "ext.untrusted": "In untrusted workspaces TodoForge scans and highlights, but does not run git, ignores a workspace custom regex and turns AI help, chat tools and GitHub `api` mode off.",
   "ext.virtual": "TodoForge runs ripgrep and git on local files.",
   "command.expandAll": "Expand All",
   "command.collapseAll": "Collapse All",

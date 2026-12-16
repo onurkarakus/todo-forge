@@ -139,7 +139,7 @@
   "tool.get.userDescription": "Tek bir TODO'nun ayrıntıları: sahip, son tarih, öncelik, etiketler, git yazarı ve yaşı, yeni olup olmadığı.",
   "ext.displayName": "TodoForge – TODO Ağacı, Vurgular ve Son Tarihler",
   "ext.description": "Yorumda yazan sahip ve son tarihlerle TODO ağacı ve FIXME vurgulayıcı. Süresi geçen TODO'ları görün, dalınızın eklediği TODO'ları Değişiklikler görünümünde inceleyin, temaya uyan vurgular alın. Çevrimdışı, hesap yok, telemetri yok.",
-  "ext.untrusted": "Güvenilmeyen çalışma alanlarında TodoForge tarar ve vurgular; ancak git çalıştırmaz, çalışma alanındaki özel düzenli ifadeyi yok sayar, yapay zekâ yardımını ve sohbet araçlarını kapatır.",
+  "ext.untrusted": "Güvenilmeyen çalışma alanlarında TodoForge tarar ve vurgular; ancak git çalıştırmaz, çalışma alanındaki özel düzenli ifadeyi yok sayar, yapay zekâ yardımını, sohbet araçlarını ve GitHub `api` modunu kapatır.",
   "ext.virtual": "TodoForge yerel dosyalarda ripgrep ve git çalıştırır.",
   "command.expandAll": "Tümünü Aç",
   "command.collapseAll": "Tümünü Kapat",

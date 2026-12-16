@@ -6,7 +6,7 @@
 
 <p align="center">
   <b>Every TODO and FIXME in your code, in one tree, with owners, due dates and a Changes view for your branch.</b><br>
-  Overdue hints and highlights in the editor. Fast on big .NET and web repos. Offline. No account. No telemetry.
+  Overdue hints and highlights in the editor. Fast on big .NET and web repos. Offline by default. No account needed. No telemetry.
 </p>
 
 <p align="center">
@@ -27,7 +27,7 @@
 - **TODOs that carry meaning.** Write `TODO(onur, 2026-12-01, !high, #perf): …` and get an owner, a due date that turns red when overdue, a priority and labels. Every part is optional.
 - **See what you are adding.** The **Changes** view lists TODOs you have not committed and TODOs added on your branch, from local git. Check it before you open a pull request.
 - **Act from the line.** Hover a TODO for who wrote it and when, then Snooze, set a date, set a priority, pin or remove it with one click or **Ctrl+.**
-- **Private by design.** Nothing leaves your machine. No sign-in, no telemetry, no network calls. AI help and the Copilot chat tools are off unless you turn them on.
+- **Private by design.** Nothing leaves your machine by default. No sign-in, no telemetry, no network calls. AI help, the Copilot chat tools and GitHub `api` mode are off unless you turn them on.
 
 ## Install
 
@@ -148,6 +148,8 @@ Review the form and submit it on GitHub. Back in VS Code, paste the new issue nu
 
 TodoForge sends nothing itself and needs no sign-in or token: GitHub fills the form from the link. Set `todoforge.github.repository` for another repository or GitHub Enterprise, `todoforge.github.labels` for labels, and `todoforge.github.project` (such as `octo-org/1`) to add each issue to a GitHub project.
 
+**Create issues without leaving VS Code.** Set `todoforge.github.mode` to `api`. **Create GitHub Issue…** then opens a title box: press Enter and TodoForge creates the issue with the GitHub sign-in VS Code already has (it asks once) and writes `#42` into the comment. The globe button in the box opens the browser form instead. The TODO's labels and `todoforge.github.labels` go on the issue, and the tag too when the repository has a label with that name. Adding the issue to a project still needs the browser form for now. For GitHub Enterprise, VS Code signs in to the server in `github-enterprise.uri`.
+
 ### Explain a TODO with AI
 
 Turn on `todoforge.ai.enabled`, then right-click a TODO in the tree, or put the cursor on a TODO and open **TodoForge** in the editor's right-click menu, and pick **Explain TODO with AI…** (also in the Command Palette). The first time, TodoForge asks for your consent. It then sends the TODO and up to 40 lines around it to a chat model you already have in VS Code, such as GitHub Copilot (you pick one if there are several). The answer streams into a Markdown tab beside your code: what the TODO asks for, a short plan, a code sketch and open questions. Off by default and off in untrusted workspaces.
@@ -217,17 +219,19 @@ The defaults are meant to be left alone. The ones people change most:
 | `todoforge.github.repository` | `""` | Repository for **Create GitHub Issue…**; empty uses the folder's GitHub remote. |
 | `todoforge.github.labels` | `[]` | Labels for new issues. |
 | `todoforge.github.project` | `""` | Add new issues to this GitHub project, such as `octo-org/1`. |
+| `todoforge.github.mode` | `browser` | `api` creates issues from VS Code with your GitHub sign-in. |
 
-All 54 settings are listed in the Settings editor under **TodoForge** (**TodoForge: Open Settings**).
+All 55 settings are listed in the Settings editor under **TodoForge** (**TodoForge: Open Settings**).
 
 ## Privacy
 
-- **No network.** TodoForge makes no HTTP requests. Scanning uses the bundled ripgrep; git features run local, read-only git commands. Ticket links, raw URLs and the GitHub issue form open in your browser only when you click them; nothing is sent until you submit the form on GitHub yourself.
-- **No telemetry, no account, no sign-in.**
+- **No network by default.** TodoForge makes no HTTP requests. Scanning uses the bundled ripgrep; git features run local, read-only git commands. Ticket links, raw URLs and the GitHub issue form open in your browser only when you click them; nothing is sent until you submit the form on GitHub yourself.
+- **GitHub `api` mode is opt-in.** Only with `todoforge.github.mode` set to `api` does TodoForge call the GitHub API, with the GitHub sign-in VS Code already has (scope `repo`), and only when you create an issue. It sends the title, the body you see in the issue and its labels. It never stores a token and is off in untrusted workspaces.
+- **No telemetry, no account needed.**
 - **Your data stays in VS Code.** Pins, muted TODOs and saved views live in VS Code's workspace and global state. The last scan result (TODO lines and their metadata, at most 20,000 TODOs) is kept in VS Code's storage for this workspace so the tree opens instantly; it is never written to your repo. Nothing is written to your repo unless you edit a TODO (snooze, set a date, remove) or export a view.
 - **AI is opt-in.** With `todoforge.ai.enabled` on, **Explain TODO with AI** asks for consent once, then sends only the TODO and nearby lines to a chat model you already have in VS Code (for example GitHub Copilot). Off by default, and off in untrusted workspaces.
 - **Chat tools are opt-in.** Off by default; turn on `todoforge.ai.chatTools`. When they are on and you chat with Copilot (or another chat model in VS Code) and the model calls a TodoForge tool, the tool returns TODO lines and their metadata (path, line, tag, text, owner, dates, labels, blame author) from TodoForge's local index to that chat. That chat model, and its provider's terms, then see that data, as with any file you attach. TodoForge makes no request itself, never sends surrounding code, and does nothing when you do not chat.
-- **Untrusted workspaces.** Scanning and highlights work; git, the workspace's custom regex, AI and the chat tools stay off.
+- **Untrusted workspaces.** Scanning and highlights work; git, the workspace's custom regex, AI, the chat tools and GitHub `api` mode stay off.
 
 See [SECURITY.md](https://github.com/onurkarakus/todo-forge/blob/main/SECURITY.md) for how to report a problem.
 
