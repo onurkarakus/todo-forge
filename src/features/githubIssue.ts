@@ -1,19 +1,18 @@
 import * as vscode from "vscode";
 
-import { documentOf } from "./notebooks";
+import { createWithApi } from "./githubCreate";
+import { linkIssue, offerTicketUrl } from "./githubLink";
+import { apiModeFor } from "./githubSession";
 
-import { updateSetting } from "../config/settings";
 import type { GitContext, IssueFacts } from "../git/gitContext";
 import { logError } from "../logger";
-import { insertIssueNumber } from "../syntax/ticketLink";
 import type { TodoMatch } from "../types";
 import {
+  issueTitle,
   issueUrlFor,
   parseIssueNumber,
   parseRepositorySetting,
   pickGitHubRepo,
-  repoLabel,
-  ticketTemplate,
   type GitHubRepo,
   type IssueItem,
 } from "../utils/github";
@@ -115,56 +114,6 @@ const showRepositoryHelp = async (message: string): Promise<void> => {
   }
 };
 
-/** Writes `#number` into every comment TODO. Returns how many carry it now. */
-const linkIssue = async (matches: readonly TodoMatch[], number: number): Promise<number> => {
-  const edit = new vscode.WorkspaceEdit();
-  let changed = 0;
-  let linked = 0;
-  const seen = new Set<string>();
-  for (const match of matches) {
-    if (match.kind !== "tag") {
-      continue;
-    }
-    const key = `${match.uri}#${match.cell ?? ""}:${match.line}`;
-    if (seen.has(key)) {
-      continue;
-    }
-    seen.add(key);
-    const document = await documentOf(match);
-    if (match.line >= document.lineCount) {
-      continue;
-    }
-    const line = document.lineAt(match.line);
-    if (new RegExp(`#${number}(?!\\d)`).test(line.text.slice(match.column))) {
-      linked += 1;
-      continue;
-    }
-    const next = insertIssueNumber(line.text, match.column, match.tag, number);
-    if (next !== undefined && next !== line.text) {
-      edit.replace(document.uri, line.range, next);
-      changed += 1;
-    }
-  }
-  if (changed === 0) {
-    return linked;
-  }
-  return (await vscode.workspace.applyEdit(edit)) ? changed + linked : linked;
-};
-
-const offerTicketUrl = async (repo: GitHubRepo, number: number, ticketUrl: string): Promise<void> => {
-  if (ticketUrl.trim()) {
-    return;
-  }
-  const yes = vscode.l10n.t("Make Links");
-  const choice = await vscode.window.showInformationMessage(
-    vscode.l10n.t("Turn #{0} and other issue numbers in TODOs into links to {1}?", number, repoLabel(repo)),
-    yes,
-  );
-  if (choice === yes) {
-    await updateSetting("general.ticketUrl", ticketTemplate(repo), vscode.ConfigurationTarget.Workspace);
-  }
-};
-
 export const createGitHubIssue = async (deps: IssueDeps, matches: readonly TodoMatch[]): Promise<void> => {
   const first = matches[0];
   if (!first) {
@@ -199,12 +148,39 @@ export const createGitHubIssue = async (deps: IssueDeps, matches: readonly TodoM
   }
 
   const items = matches.map((match) => itemOf(match, facts.get(match.id), target.fromRemote));
+  const openForm = (): Promise<void> => openIssueForm(deps, matches, items, target);
+  if (apiModeFor(folderUriOf(first))) {
+    const firstItem = items[0];
+    await createWithApi({
+      matches,
+      items,
+      repo: target.repo,
+      title: matches.length > 1 || !firstItem ? defaultTitle(items) : issueTitle(firstItem),
+      ticketUrl: deps.ticketUrl,
+      openBrowser: openForm,
+    });
+    return;
+  }
+  await openForm();
+};
+
+/** A title for one issue that lists several TODOs. */
+const defaultTitle = (items: readonly IssueItem[]): string => {
+  const folder = commonFolder(items.map((item) => item.path));
+  return folder ? vscode.l10n.t("TODOs in {0}", folder) : vscode.l10n.t("{0} TODOs", items.length);
+};
+
+/** The 1.6 flow: the filled form in the browser, then the number pasted back. */
+const openIssueForm = async (deps: IssueDeps, matches: readonly TodoMatch[], items: readonly IssueItem[], target: Target): Promise<void> => {
+  const first = matches[0];
+  if (!first) {
+    return;
+  }
   let title: string | undefined;
   if (matches.length > 1) {
-    const folder = commonFolder(items.map((item) => item.path));
     title = await vscode.window.showInputBox({
       prompt: vscode.l10n.t("Title of the issue for {0} TODOs", matches.length),
-      value: folder ? vscode.l10n.t("TODOs in {0}", folder) : vscode.l10n.t("{0} TODOs", matches.length),
+      value: defaultTitle(items),
       ignoreFocusOut: true,
     });
     if (title === undefined) {

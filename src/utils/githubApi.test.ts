@@ -1,0 +1,104 @@
+import assert from "node:assert/strict";
+import { describe, it } from "mocha";
+
+import type { GitHubRepo } from "./github";
+import {
+  apiBase,
+  createGitHubClient,
+  errorFromResponse,
+  GitHubApiError,
+  quickLabels,
+  type HttpRequest,
+  type HttpResponse,
+} from "./githubApi";
+
+const repo: GitHubRepo = { base: "https://github.com", owner: "octo", name: "repo" };
+
+/** Records requests and answers from a queue; nothing reaches GitHub. */
+const fake = (answers: HttpResponse[]): { requests: HttpRequest[]; transport: (request: HttpRequest) => Promise<HttpResponse> } => {
+  const requests: HttpRequest[] = [];
+  return {
+    requests,
+    transport: async (request) => {
+      requests.push(request);
+      const next = answers.shift();
+      if (!next) {
+        throw new Error("unexpected request");
+      }
+      return next;
+    },
+  };
+};
+
+const ok = (body: unknown, status = 200): HttpResponse => ({ status, headers: {}, body: JSON.stringify(body) });
+
+describe("github api", () => {
+  it("uses api.github.com, or /api/v3 on GitHub Enterprise", () => {
+    assert.equal(apiBase(repo), "https://api.github.com");
+    assert.equal(apiBase({ base: "https://git.example.com", owner: "o", name: "r" }), "https://git.example.com/api/v3");
+  });
+
+  it("creates an issue with the token in the header and returns its number", async () => {
+    const { requests, transport } = fake([ok({ id: 11, number: 5, node_id: "I_5", html_url: "https://github.com/octo/repo/issues/5" }, 201)]);
+    const client = createGitHubClient(repo, "secret", transport, "TodoForge/test");
+    const created = await client.createIssue({ title: "T", body: "B", labels: ["bug"], assignees: [] });
+    assert.deepEqual(created, { id: 11, number: 5, nodeId: "I_5", url: "https://github.com/octo/repo/issues/5" });
+    const request = requests[0] as HttpRequest;
+    assert.equal(request.method, "POST");
+    assert.equal(request.url, "https://api.github.com/repos/octo/repo/issues");
+    assert.equal(request.headers.Authorization, "Bearer secret");
+    assert.equal(request.headers["User-Agent"], "TodoForge/test");
+    assert.equal(request.headers["X-GitHub-Api-Version"], "2022-11-28");
+    assert.deepEqual(JSON.parse(request.body ?? "{}"), { title: "T", body: "B", labels: ["bug"] });
+  });
+
+  it("fails clearly when GitHub answers without an issue number", async () => {
+    const { transport } = fake([ok({}, 201)]);
+    const client = createGitHubClient(repo, "t", transport, "ua");
+    await assert.rejects(client.createIssue({ title: "T", body: "" }), (error: unknown) => error instanceof GitHubApiError && error.kind === "server");
+  });
+
+  it("reads labels page by page and stops at a short page", async () => {
+    const full = Array.from({ length: 100 }, (_, index) => ({ name: `l${index}`, color: "ededed", description: null }));
+    const { requests, transport } = fake([ok(full), ok([{ name: "bug", color: "d73a4a", description: "Broken" }])]);
+    const labels = await createGitHubClient(repo, "t", transport, "ua").listLabels();
+    assert.equal(labels.length, 101);
+    assert.deepEqual(labels[100], { name: "bug", color: "d73a4a", description: "Broken" });
+    assert.equal(labels[0]?.description, "");
+    assert.equal(requests.length, 2);
+    assert.match(requests[1]?.url ?? "", /\/labels\?per_page=100&page=2$/);
+  });
+
+  it("turns error answers into typed errors, rate limits with a reset time", () => {
+    const limited = errorFromResponse({
+      status: 403,
+      headers: { "x-ratelimit-remaining": "0", "x-ratelimit-reset": "2000000000" },
+      body: '{"message":"API rate limit exceeded"}',
+    });
+    assert.equal(limited.kind, "rateLimit");
+    assert.equal(limited.resetAt?.getTime(), 2_000_000_000_000);
+    assert.equal(errorFromResponse({ status: 429, headers: {}, body: "" }).kind, "rateLimit");
+    assert.equal(errorFromResponse({ status: 401, headers: {}, body: "" }).kind, "auth");
+    assert.equal(errorFromResponse({ status: 403, headers: {}, body: '{"message":"Resource protected by SAML"}' }).kind, "forbidden");
+    assert.equal(errorFromResponse({ status: 404, headers: {}, body: "" }).kind, "notFound");
+    assert.equal(errorFromResponse({ status: 410, headers: {}, body: '{"message":"Issues are disabled"}' }).kind, "gone");
+    assert.equal(errorFromResponse({ status: 502, headers: {}, body: "<html>" }).message, "HTTP 502");
+    const validation = errorFromResponse({
+      status: 422,
+      headers: {},
+      body: '{"message":"Validation Failed","errors":[{"field":"assignees","code":"invalid"}]}',
+    });
+    assert.equal(validation.kind, "validation");
+    assert.equal(validation.message, "Validation Failed: assignees invalid");
+  });
+
+  it("wraps a failed connection as a network error", async () => {
+    const client = createGitHubClient(repo, "t", () => Promise.reject(new Error("ECONNRESET")), "ua");
+    await assert.rejects(client.listLabels(), (error: unknown) => error instanceof GitHubApiError && error.kind === "network");
+  });
+
+  it("adds the tag as a label only when the repository has it", () => {
+    assert.deepEqual(quickLabels(["tech debt"], ["Tech Debt", "api"], "FIXME", ["bug", "fixme"]), ["tech debt", "api", "fixme"]);
+    assert.deepEqual(quickLabels([], [], "TODO", ["bug"]), []);
+  });
+});

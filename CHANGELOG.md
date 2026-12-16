@@ -9,6 +9,7 @@ All notable changes to TodoForge. Dates are in the Europe/Istanbul time zone.
 - Work status in the metadata: `TODO(~doing): …` with `~todo`, `~backlog`, `~doing` or `~done`. The tree shows it after the TODO, the hover card has a Status row, and the filter takes `~done`, `-~done`, `status:doing,backlog` and `status:none` (#2).
 - **Set Status…** in the tree and editor right-click menus and on the hover card. It works on several selected TODOs at once and can clear the status.
 - Done TODOs are struck through and dimmed in the editor. `todoforge.highlighting.statusStyles` sets the look per status (`strikethrough`, `opacity`, `color`, `italic`); `"done": { "strikethrough": false, "opacity": 1 }` turns it off.
+- `todoforge.github.mode`. The default `browser` works as before: the filled form opens in your browser, with no request and no sign-in. With `api`, **Create GitHub Issue…** opens a title box; Enter creates the issue with VS Code's GitHub sign-in and writes `#number` into the TODO, and the globe button opens the browser form instead. Clear messages for a refused sign-in, a missing repository, turned-off issues, rate limits and single sign-on. Off in untrusted workspaces (#2).
 
 ### Changed
 

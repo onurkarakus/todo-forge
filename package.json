@@ -92,7 +92,8 @@
       "restrictedConfigurations": [
         "todoforge.regex.custom",
         "todoforge.git.baseBranch",
-        "todoforge.github.repository"
+        "todoforge.github.repository",
+        "todoforge.github.mode"
       ]
     },
     "virtualWorkspaces": {
@@ -1930,6 +1931,21 @@
           "patternErrorMessage": "%config.github.project.pattern%",
           "markdownDescription": "%config.github.project%",
           "order": 45,
+          "scope": "resource"
+        },
+        "todoforge.github.mode": {
+          "type": "string",
+          "enum": [
+            "browser",
+            "api"
+          ],
+          "default": "browser",
+          "enumDescriptions": [
+            "%config.github.mode.browser%",
+            "%config.github.mode.api%"
+          ],
+          "markdownDescription": "%config.github.mode%",
+          "order": 46,
           "scope": "resource"
         },
         "todoforge.migrateFromTodoTree": {
