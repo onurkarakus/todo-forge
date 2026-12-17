@@ -469,6 +469,18 @@
         "title": "%command.refreshChanges%",
         "category": "TodoForge",
         "icon": "$(refresh)"
+      },
+      {
+        "command": "todoforge.github.createFromDraft",
+        "title": "%command.github.createFromDraft%",
+        "category": "TodoForge",
+        "icon": "$(check)"
+      },
+      {
+        "command": "todoforge.github.cancelDraft",
+        "title": "%command.github.cancelDraft%",
+        "category": "TodoForge",
+        "icon": "$(close)"
       }
     ],
     "submenus": [
@@ -819,6 +831,26 @@
         {
           "command": "todoforge.createGitHubIssue",
           "when": "todoforge.cursorOnTodo"
+        },
+        {
+          "command": "todoforge.github.createFromDraft",
+          "when": "todoforge.issueDraft"
+        },
+        {
+          "command": "todoforge.github.cancelDraft",
+          "when": "todoforge.issueDraft"
+        }
+      ],
+      "editor/title": [
+        {
+          "command": "todoforge.github.createFromDraft",
+          "when": "todoforge.issueDraft",
+          "group": "navigation@1"
+        },
+        {
+          "command": "todoforge.github.cancelDraft",
+          "when": "todoforge.issueDraft",
+          "group": "navigation@2"
         }
       ]
     },
@@ -840,6 +872,12 @@
         "key": "ctrl+alt+f",
         "mac": "cmd+alt+f",
         "when": "focusedView == todoforge.tree"
+      },
+      {
+        "command": "todoforge.github.createFromDraft",
+        "key": "ctrl+enter",
+        "mac": "cmd+enter",
+        "when": "todoforge.issueDraft && editorTextFocus"
       }
     ],
     "walkthroughs": [

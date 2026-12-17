@@ -1,6 +1,7 @@
 import * as vscode from "vscode";
 
 import { createWithApi } from "./githubCreate";
+import type { IssueDrafts } from "./githubDraft";
 import { linkIssue, offerTicketUrl } from "./githubLink";
 import { apiModeFor } from "./githubSession";
 
@@ -13,6 +14,7 @@ import {
   parseIssueNumber,
   parseRepositorySetting,
   pickGitHubRepo,
+  sameRepo,
   type GitHubRepo,
   type IssueItem,
 } from "../utils/github";
@@ -26,6 +28,7 @@ import {
 export interface IssueDeps {
   git: GitContext;
   ticketUrl: () => string;
+  drafts: IssueDrafts;
 }
 
 /**
@@ -49,10 +52,6 @@ const openUrlAsIs = async (url: string): Promise<boolean> => {
 
 const folderUriOf = (match: TodoMatch): vscode.Uri | undefined => {
   return match.workspaceFolder ? vscode.Uri.file(match.workspaceFolder) : undefined;
-};
-
-const sameRepo = (a: GitHubRepo, b: GitHubRepo): boolean => {
-  return a.base === b.base && a.owner.toLowerCase() === b.owner.toLowerCase() && a.name.toLowerCase() === b.name.toLowerCase();
 };
 
 interface Target {
@@ -151,14 +150,15 @@ export const createGitHubIssue = async (deps: IssueDeps, matches: readonly TodoM
   const openForm = (): Promise<void> => openIssueForm(deps, matches, items, target);
   if (apiModeFor(folderUriOf(first))) {
     const firstItem = items[0];
-    await createWithApi({
+    const request = {
       matches,
       items,
       repo: target.repo,
       title: matches.length > 1 || !firstItem ? defaultTitle(items) : issueTitle(firstItem),
       ticketUrl: deps.ticketUrl,
       openBrowser: openForm,
-    });
+    };
+    await createWithApi(request, deps.drafts);
     return;
   }
   await openForm();

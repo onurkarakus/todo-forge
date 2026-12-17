@@ -149,6 +149,8 @@
   "command.copyView": "Copy View as Markdown Checklist",
   "command.openTicket": "Open Ticket",
   "command.createGitHubIssue": "Create GitHub Issue…",
+  "command.github.createFromDraft": "Create Issue",
+  "command.github.cancelDraft": "Cancel Issue Draft",
   "config.general.ticketUrl": "URL opened for ticket tokens such as `#123` or `FIXME[JIRA-123]`. Placeholders: `${token}` (the id), `${subTag}` (as written) and `${tag}`. Examples: `https://github.com/org/repo/issues/${token}`, `https://jira.example.com/browse/${token}`. Leave empty to only link raw `https://` URLs already in the comment. Opens in your browser when you click; TodoForge itself makes no request.",
   "config.highlighting.style.text": "The tag and the text after it.",
   "config.highlighting.gutterIcons": "Show a gutter icon next to each TODO.",
