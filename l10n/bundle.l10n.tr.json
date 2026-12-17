@@ -227,5 +227,11 @@
   "Created #{0} in {1}.": "{1} içinde #{0} oluşturuldu.",
   "Create Issue in {0} for {1} TODOs": "{0} içinde {1} TODO için Issue Oluştur",
   "Press Enter to create the issue, or Escape to cancel.": "Issue'yu oluşturmak için Enter'a, vazgeçmek için Escape'e basın.",
-  "Type a title first.": "Önce bir başlık yazın."
+  "Type a title first.": "Önce bir başlık yazın.",
+  "This is not an open TodoForge issue draft. Run Create GitHub Issue… on the TODO again.": "Bu açık bir TodoForge issue taslağı değil. TODO üzerinde GitHub Issue Oluştur… komutunu yeniden çalıştırın.",
+  "$(github) Create Issue in {0}": "$(github) {0} içinde Issue Oluştur",
+  "$(github) Create Issue": "$(github) Issue Oluştur",
+  "Cancel": "İptal",
+  "{0} has no milestone named \"{1}\".": "{0} içinde \"{1}\" adında bir milestone yok.",
+  "Edit Details in a Draft…": "Ayrıntıları Taslakta Düzenle…"
 }

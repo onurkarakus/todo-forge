@@ -149,6 +149,8 @@
   "command.copyView": "Görünümü Markdown Liste Olarak Kopyala",
   "command.openTicket": "Bileti Aç",
   "command.createGitHubIssue": "GitHub Issue Oluştur…",
+  "command.github.createFromDraft": "Issue Oluştur",
+  "command.github.cancelDraft": "Issue Taslağını İptal Et",
   "config.general.ticketUrl": "`#123` veya `FIXME[JIRA-123]` gibi biletlerin açılacağı adres. Yer tutucular: `${token}` (kimlik), `${subTag}` (yazıldığı gibi) ve `${tag}`. Örnekler: `https://github.com/org/repo/issues/${token}`, `https://jira.example.com/browse/${token}`. Boş bırakılırsa yalnızca yorumdaki ham `https://` bağlantıları tıklanır. Tıklayınca tarayıcınız açılır; TodoForge kendisi istek atmaz.",
   "config.highlighting.style.text": "Etiket ve ardından gelen metin.",
   "config.highlighting.gutterIcons": "Her TODO'nun yanında bir gutter simgesi göster.",

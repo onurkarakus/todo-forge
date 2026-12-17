@@ -140,6 +140,10 @@ export const parseRemoteConfig = (output: string): GitRemote[] => {
   return remotes;
 };
 
+/** Same server and repository; owner and name are not case-sensitive on GitHub. */
+export const sameRepo = (a: GitHubRepo, b: GitHubRepo): boolean =>
+  a.base === b.base && a.owner.toLowerCase() === b.owner.toLowerCase() && a.name.toLowerCase() === b.name.toLowerCase();
+
 export const repoLabel = (repo: GitHubRepo): string => {
   return repo.base === "https://github.com" ? `${repo.owner}/${repo.name}` : `${repo.base.replace(/^https:\/\//, "")}/${repo.owner}/${repo.name}`;
 };

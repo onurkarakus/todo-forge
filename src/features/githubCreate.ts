@@ -1,18 +1,19 @@
 import * as vscode from "vscode";
 
+import type { IssueDrafts } from "./githubDraft";
 import { linkIssue, offerTicketUrl } from "./githubLink";
 import { clientFor, describeError, isAuthError, repoLabelNames } from "./githubSession";
 
 import { logError, logInfo } from "../logger";
 import type { TodoMatch } from "../types";
-import { issueBody, repoLabel, type GitHubRepo, type IssueItem } from "../utils/github";
+import { issueBody, repoLabel, sameRepo, type GitHubRepo, type IssueItem } from "../utils/github";
 import { quickLabels, type CreatedIssue, type GitHubClient } from "../utils/githubApi";
 
 /**
  * **Create GitHub Issue…** in `api` mode: one title box, Enter creates the
  * issue with VS Code's GitHub sign-in and writes `#number` into the TODO.
- * The globe button falls back to the browser form. Requests start only here,
- * from the user's action.
+ * The pencil button opens the `NewIssue.md` draft for more fields, the globe
+ * button the browser form. Requests start only from the user's action.
  */
 
 export interface ApiIssueRequest {
@@ -26,12 +27,13 @@ export interface ApiIssueRequest {
   openBrowser: () => Promise<void>;
 }
 
-type TitleAnswer = { action: "create" | "browser"; title: string } | undefined;
+type TitleAnswer = { action: "create" | "draft" | "browser"; title: string } | undefined;
 
-/** The title box: Enter creates the issue, the globe opens the browser form instead. */
+/** The title box: Enter creates the issue, the pencil opens the draft, the globe the browser form. */
 const askTitle = (repo: GitHubRepo, initial: string, count: number): Promise<TitleAnswer> =>
   new Promise<TitleAnswer>((resolve) => {
     const box = vscode.window.createInputBox();
+    const draft: vscode.QuickInputButton = { iconPath: new vscode.ThemeIcon("edit"), tooltip: vscode.l10n.t("Edit Details in a Draft…") };
     const browser: vscode.QuickInputButton = { iconPath: new vscode.ThemeIcon("globe"), tooltip: vscode.l10n.t("Open in Browser Instead") };
     box.title =
       count > 1
@@ -40,7 +42,7 @@ const askTitle = (repo: GitHubRepo, initial: string, count: number): Promise<Tit
     box.value = initial;
     box.placeholder = vscode.l10n.t("Issue title");
     box.prompt = vscode.l10n.t("Press Enter to create the issue, or Escape to cancel.");
-    box.buttons = [browser];
+    box.buttons = [draft, browser];
     box.ignoreFocusOut = true;
     let answer: TitleAnswer;
     box.onDidChangeValue(() => {
@@ -55,8 +57,8 @@ const askTitle = (repo: GitHubRepo, initial: string, count: number): Promise<Tit
       answer = { action: "create", title };
       box.hide();
     });
-    box.onDidTriggerButton(() => {
-      answer = { action: "browser", title: box.value.trim() };
+    box.onDidTriggerButton((button) => {
+      answer = { action: button === draft ? "draft" : "browser", title: box.value.trim() };
       box.hide();
     });
     box.onDidHide(() => {
@@ -66,14 +68,14 @@ const askTitle = (repo: GitHubRepo, initial: string, count: number): Promise<Tit
     box.show();
   });
 
-const configuredLabels = (match: TodoMatch): string[] => {
+export const configuredLabels = (match: TodoMatch): string[] => {
   const folder = match.workspaceFolder ? vscode.Uri.file(match.workspaceFolder) : undefined;
   const labels = vscode.workspace.getConfiguration("todoforge", folder).get<unknown>("github.labels");
   return Array.isArray(labels) ? labels.filter((label): label is string => typeof label === "string" && label.trim() !== "") : [];
 };
 
 /** Labels every selected TODO shares, so one issue for several TODOs does not take one TODO's labels. */
-const sharedLabels = (matches: readonly TodoMatch[]): string[] => {
+export const sharedLabels = (matches: readonly TodoMatch[]): string[] => {
   const lists = matches.map((match) => (match.meta?.labels ?? []).map((label) => label.toLowerCase()));
   return (matches[0]?.meta?.labels ?? []).filter((label) => lists.every((list) => list.includes(label.toLowerCase())));
 };
@@ -113,8 +115,75 @@ const create = (client: GitHubClient, request: ApiIssueRequest, title: string): 
     },
   );
 
+/**
+ * Signs in and runs `make`, once more after a fresh sign-in when GitHub
+ * refuses the old one. Errors are shown here; undefined means no issue.
+ * `fallback` is offered on an error, for the quick path's browser form.
+ */
+export const createSignedIn = async (
+  repo: GitHubRepo,
+  make: (client: GitHubClient) => Thenable<CreatedIssue>,
+  fallback?: () => Promise<void>,
+): Promise<CreatedIssue | undefined> => {
+  let client = await clientFor(repo);
+  if (!client) {
+    void vscode.window.showInformationMessage(vscode.l10n.t("GitHub sign-in was cancelled. No issue was created."));
+    return undefined;
+  }
+  try {
+    try {
+      return await make(client);
+    } catch (error) {
+      if (!isAuthError(error)) {
+        throw error;
+      }
+      const again = vscode.l10n.t("Sign In Again");
+      const choice = await vscode.window.showWarningMessage(describeError(error, repo), again);
+      client = choice === again ? await clientFor(repo, true) : undefined;
+      if (!client) {
+        return undefined;
+      }
+      return await make(client);
+    }
+  } catch (error) {
+    logError("Creating the GitHub issue failed", error);
+    if (!fallback) {
+      void vscode.window.showErrorMessage(describeError(error, repo));
+      return undefined;
+    }
+    const browser = vscode.l10n.t("Use Browser Form");
+    const choice = await vscode.window.showErrorMessage(describeError(error, repo), browser);
+    if (choice === browser) {
+      await fallback();
+    }
+    return undefined;
+  }
+};
+
+/**
+ * Writes `#number` into the TODOs when the issue went to their repository,
+ * then says so with an **Open Issue** button.
+ */
+export const announceIssue = async (request: ApiIssueRequest, repo: GitHubRepo, created: CreatedIssue): Promise<void> => {
+  const ownRepo = sameRepo(repo, request.repo);
+  const linked = ownRepo && request.matches.some((match) => match.kind === "tag") ? await linkIssue(request.matches, created.number) : 0;
+  const openIssue = vscode.l10n.t("Open Issue");
+  const summary =
+    linked > 0
+      ? vscode.l10n.t("Created #{0} in {1} and added it to the TODO.", created.number, repoLabel(repo))
+      : vscode.l10n.t("Created #{0} in {1}.", created.number, repoLabel(repo));
+  void vscode.window.showInformationMessage(summary, openIssue).then(async (choice) => {
+    if (choice === openIssue && created.url) {
+      await vscode.env.openExternal(vscode.Uri.parse(created.url));
+    }
+  });
+  if (linked > 0) {
+    await offerTicketUrl(repo, created.number, request.ticketUrl());
+  }
+};
+
 /** Entry point for `api` mode. */
-export const createWithApi = async (request: ApiIssueRequest): Promise<void> => {
+export const createWithApi = async (request: ApiIssueRequest, drafts: IssueDrafts): Promise<void> => {
   const answer = await askTitle(request.repo, request.title, request.matches.length);
   if (!answer) {
     return;
@@ -123,49 +192,12 @@ export const createWithApi = async (request: ApiIssueRequest): Promise<void> => 
     await request.openBrowser();
     return;
   }
-  let client = await clientFor(request.repo);
-  if (!client) {
-    void vscode.window.showInformationMessage(vscode.l10n.t("GitHub sign-in was cancelled. No issue was created."));
+  if (answer.action === "draft") {
+    await drafts.open(request, answer.title || request.title);
     return;
   }
-  let created: CreatedIssue;
-  try {
-    try {
-      created = await create(client, request, answer.title);
-    } catch (error) {
-      if (!isAuthError(error)) {
-        throw error;
-      }
-      const again = vscode.l10n.t("Sign In Again");
-      const choice = await vscode.window.showWarningMessage(describeError(error, request.repo), again);
-      client = choice === again ? await clientFor(request.repo, true) : undefined;
-      if (!client) {
-        return;
-      }
-      created = await create(client, request, answer.title);
-    }
-  } catch (error) {
-    logError("Creating the GitHub issue failed", error);
-    const browser = vscode.l10n.t("Use Browser Form");
-    const choice = await vscode.window.showErrorMessage(describeError(error, request.repo), browser);
-    if (choice === browser) {
-      await request.openBrowser();
-    }
-    return;
-  }
-
-  const linked = request.matches.some((match) => match.kind === "tag") ? await linkIssue(request.matches, created.number) : 0;
-  const openIssue = vscode.l10n.t("Open Issue");
-  const summary =
-    linked > 0
-      ? vscode.l10n.t("Created #{0} in {1} and added it to the TODO.", created.number, repoLabel(request.repo))
-      : vscode.l10n.t("Created #{0} in {1}.", created.number, repoLabel(request.repo));
-  void vscode.window.showInformationMessage(summary, openIssue).then(async (choice) => {
-    if (choice === openIssue && created.url) {
-      await vscode.env.openExternal(vscode.Uri.parse(created.url));
-    }
-  });
-  if (linked > 0) {
-    await offerTicketUrl(request.repo, created.number, request.ticketUrl());
+  const created = await createSignedIn(request.repo, (client) => create(client, request, answer.title), request.openBrowser);
+  if (created) {
+    await announceIssue(request, request.repo, created);
   }
 };

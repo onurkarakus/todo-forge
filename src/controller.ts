@@ -10,6 +10,7 @@ import { aiAvailable, explainTodo } from "./features/ai";
 import { registerChatTools } from "./features/chatTools";
 import { setCheckboxLine } from "./features/checkbox";
 import { registerCodeActions } from "./features/codeActions";
+import { createIssueDrafts } from "./features/githubDraft";
 import { createGitHubIssue } from "./features/githubIssue";
 import { registerCompletion } from "./features/completion";
 import { createProblems } from "./features/diagnostics";
@@ -99,7 +100,8 @@ export const createController = (
   });
   const statusBar = createStatusBar();
   const lensEmitter = new vscode.EventEmitter<void>();
-  const disposables: vscode.Disposable[] = [treeView, changesView, lensEmitter, statusBar];
+  const issueDrafts = createIssueDrafts();
+  const disposables: vscode.Disposable[] = [treeView, changesView, lensEmitter, statusBar, issueDrafts];
   let root: ViewNode | undefined;
   let visible: TodoMatch[] = [];
   let scanned = false;
@@ -1027,7 +1029,7 @@ export const createController = (
   register("todoforge.createGitHubIssue", async (arg: unknown, selection: unknown) => {
     const matches = matchesFromArgs(arg, selection);
     if (matches.length > 0) {
-      await createGitHubIssue({ git, ticketUrl: () => engine.settings.ticketUrl }, matches);
+      await createGitHubIssue({ git, ticketUrl: () => engine.settings.ticketUrl, drafts: issueDrafts }, matches);
     }
   });
   register("todoforge.exportJson", () => saveExport(treeToJson(visible), "json"));
