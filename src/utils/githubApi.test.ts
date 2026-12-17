@@ -69,6 +69,25 @@ describe("github api", () => {
     assert.match(requests[1]?.url ?? "", /\/labels\?per_page=100&page=2$/);
   });
 
+  it("reads open and closed milestones and sends the milestone number", async () => {
+    const { requests, transport } = fake([
+      ok([
+        { number: 3, title: "v1.7", state: "open" },
+        { number: 1, title: "v1.6", state: "closed" },
+        { title: "broken" },
+      ]),
+      ok({ id: 1, number: 9 }, 201),
+    ]);
+    const client = createGitHubClient(repo, "t", transport, "ua");
+    assert.deepEqual(await client.listMilestones(), [
+      { number: 3, title: "v1.7", open: true },
+      { number: 1, title: "v1.6", open: false },
+    ]);
+    assert.match(requests[0]?.url ?? "", /\/milestones\?state=all&per_page=100&page=1$/);
+    await client.createIssue({ title: "T", body: "", milestone: 3 });
+    assert.deepEqual(JSON.parse(requests[1]?.body ?? "{}"), { title: "T", body: "", milestone: 3 });
+  });
+
   it("turns error answers into typed errors, rate limits with a reset time", () => {
     const limited = errorFromResponse({
       status: 403,

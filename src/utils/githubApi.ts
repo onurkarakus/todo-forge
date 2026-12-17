@@ -52,6 +52,8 @@ export interface NewIssue {
   body: string;
   labels?: readonly string[];
   assignees?: readonly string[];
+  /** Milestone number, not its title. */
+  milestone?: number;
 }
 
 export interface Label {
@@ -61,9 +63,17 @@ export interface Label {
   description: string;
 }
 
+export interface Milestone {
+  number: number;
+  title: string;
+  open: boolean;
+}
+
 export interface GitHubClient {
   createIssue(issue: NewIssue): Promise<CreatedIssue>;
   listLabels(): Promise<Label[]>;
+  /** Open and closed milestones. */
+  listMilestones(): Promise<Milestone[]>;
 }
 
 export const GITHUB_COM = "https://github.com";
@@ -138,7 +148,7 @@ export const errorFromResponse = (response: HttpResponse): GitHubApiError => {
 
 const encode = (value: string): string => encodeURIComponent(value);
 
-/** Label lists are short; five pages of 100 is plenty and keeps a bad answer from looping. */
+/** Label and milestone lists are short; five pages of 100 is plenty and keeps a bad answer from looping. */
 const MAX_PAGES = 5;
 
 export const createGitHubClient = (repo: GitHubRepo, token: string, transport: Transport, userAgent: string): GitHubClient => {
@@ -168,6 +178,24 @@ export const createGitHubClient = (repo: GitHubRepo, token: string, transport: T
 
   const rest = (path: string): string => `${apiBase(repo)}/repos/${encode(repo.owner)}/${encode(repo.name)}${path}`;
 
+  /** Every page of a list, up to MAX_PAGES. */
+  const listAll = async (path: string): Promise<Record<string, unknown>[]> => {
+    const all: Record<string, unknown>[] = [];
+    const join = path.includes("?") ? "&" : "?";
+    for (let page = 1; page <= MAX_PAGES; page += 1) {
+      const response = await send("GET", rest(`${path}${join}per_page=100&page=${page}`));
+      const items = parseJson(response.body);
+      if (!Array.isArray(items)) {
+        break;
+      }
+      all.push(...items.map(asRecord));
+      if (items.length < 100) {
+        break;
+      }
+    }
+    return all;
+  };
+
   return {
     createIssue: async (issue) => {
       const payload: Record<string, unknown> = { title: issue.title, body: issue.body };
@@ -176,6 +204,9 @@ export const createGitHubClient = (repo: GitHubRepo, token: string, transport: T
       }
       if (issue.assignees && issue.assignees.length > 0) {
         payload.assignees = [...issue.assignees];
+      }
+      if (issue.milestone !== undefined) {
+        payload.milestone = issue.milestone;
       }
       const response = await send("POST", rest("/issues"), payload);
       const created = asRecord(parseJson(response.body));
@@ -189,29 +220,18 @@ export const createGitHubClient = (repo: GitHubRepo, token: string, transport: T
         url: typeof created.html_url === "string" ? created.html_url : "",
       };
     },
-    listLabels: async () => {
-      const labels: Label[] = [];
-      for (let page = 1; page <= MAX_PAGES; page += 1) {
-        const response = await send("GET", rest(`/labels?per_page=100&page=${page}`));
-        const items = parseJson(response.body);
-        if (!Array.isArray(items)) {
-          break;
-        }
-        for (const item of items.map(asRecord)) {
-          if (typeof item.name === "string") {
-            labels.push({
-              name: item.name,
-              color: typeof item.color === "string" ? item.color : "",
-              description: typeof item.description === "string" ? item.description : "",
-            });
-          }
-        }
-        if (items.length < 100) {
-          break;
-        }
-      }
-      return labels;
-    },
+    listLabels: async () =>
+      (await listAll("/labels"))
+        .filter((item) => typeof item.name === "string")
+        .map((item) => ({
+          name: item.name as string,
+          color: typeof item.color === "string" ? item.color : "",
+          description: typeof item.description === "string" ? item.description : "",
+        })),
+    listMilestones: async () =>
+      (await listAll("/milestones?state=all"))
+        .filter((item) => typeof item.number === "number" && typeof item.title === "string")
+        .map((item) => ({ number: item.number as number, title: item.title as string, open: item.state !== "closed" })),
   };
 };
 
