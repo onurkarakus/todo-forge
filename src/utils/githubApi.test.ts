@@ -88,6 +88,12 @@ describe("github api", () => {
     assert.deepEqual(JSON.parse(requests[1]?.body ?? "{}"), { title: "T", body: "", milestone: 3 });
   });
 
+  it("reads the logins that can be assigned", async () => {
+    const { requests, transport } = fake([ok([{ login: "onur" }, { login: "octocat" }, { id: 3 }])]);
+    assert.deepEqual(await createGitHubClient(repo, "t", transport, "ua").listAssignees(), ["onur", "octocat"]);
+    assert.match(requests[0]?.url ?? "", /\/repos\/octo\/repo\/assignees\?per_page=100&page=1$/);
+  });
+
   it("turns error answers into typed errors, rate limits with a reset time", () => {
     const limited = errorFromResponse({
       status: 403,
