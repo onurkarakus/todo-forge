@@ -74,6 +74,8 @@ export interface GitHubClient {
   listLabels(): Promise<Label[]>;
   /** Open and closed milestones. */
   listMilestones(): Promise<Milestone[]>;
+  /** Logins that can be assigned to issues in the repository. */
+  listAssignees(): Promise<string[]>;
 }
 
 export const GITHUB_COM = "https://github.com";
@@ -148,7 +150,7 @@ export const errorFromResponse = (response: HttpResponse): GitHubApiError => {
 
 const encode = (value: string): string => encodeURIComponent(value);
 
-/** Label and milestone lists are short; five pages of 100 is plenty and keeps a bad answer from looping. */
+/** Label, milestone and assignee lists are short; five pages of 100 is plenty and keeps a bad answer from looping. */
 const MAX_PAGES = 5;
 
 export const createGitHubClient = (repo: GitHubRepo, token: string, transport: Transport, userAgent: string): GitHubClient => {
@@ -232,6 +234,8 @@ export const createGitHubClient = (repo: GitHubRepo, token: string, transport: T
       (await listAll("/milestones?state=all"))
         .filter((item) => typeof item.number === "number" && typeof item.title === "string")
         .map((item) => ({ number: item.number as number, title: item.title as string, open: item.state !== "closed" })),
+    listAssignees: async () =>
+      (await listAll("/assignees")).flatMap((item) => (typeof item.login === "string" ? [item.login] : [])),
   };
 };
 

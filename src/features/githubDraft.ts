@@ -5,6 +5,7 @@ import * as path from "node:path";
 import * as vscode from "vscode";
 
 import { announceIssue, configuredLabels, createSignedIn, sharedLabels, type ApiIssueRequest } from "./githubCreate";
+import { registerDraftSuggestions } from "./githubDraftSuggest";
 import { documentOf } from "./notebooks";
 
 import { logError, logInfo } from "../logger";
@@ -25,7 +26,8 @@ import {
 /**
  * The `NewIssue.md` draft behind the pencil button of **Create GitHub
  * Issue…** in `api` mode. It is a temporary file: faint hints on empty
- * fields, **Create Issue** in the title bar, a CodeLens and Ctrl/Cmd+Enter.
+ * fields, suggestions from GitHub (see githubDraftSuggest.ts), **Create
+ * Issue** in the title bar, a CodeLens and Ctrl/Cmd+Enter.
  * Closing the tab cancels; creating the issue deletes it.
  */
 
@@ -265,14 +267,16 @@ export const createIssueDrafts = (): IssueDrafts & vscode.Disposable => {
     remove(state);
   };
 
+  const selector: vscode.DocumentSelector = { scheme: "file", pattern: `**/${DRAFT_FILE}` };
   disposables.push(
+    ...registerDraftSuggestions(selector, (uri) => !!stateOf(uri)),
     vscode.commands.registerCommand("todoforge.github.createFromDraft", (arg?: unknown) =>
       submit(arg).catch((error: unknown) => logError("Creating the issue from the draft failed", error)),
     ),
     vscode.commands.registerCommand("todoforge.github.cancelDraft", (arg?: unknown) =>
       cancel(arg).catch((error: unknown) => logError("Cancelling the issue draft failed", error)),
     ),
-    vscode.languages.registerCodeLensProvider({ scheme: "file", pattern: `**/${DRAFT_FILE}` }, {
+    vscode.languages.registerCodeLensProvider(selector, {
       onDidChangeCodeLenses: lensEmitter.event,
       provideCodeLenses: (document) => {
         if (!stateOf(document.uri)) {
