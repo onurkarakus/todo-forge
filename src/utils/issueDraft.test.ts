@@ -6,10 +6,13 @@ import {
   DRAFT_NOTE,
   fieldAt,
   formatDraft,
+  isFieldMenu,
   looksLikeLogin,
   milestoneNumber,
   parseDraft,
   splitList,
+  valueRange,
+  valuesOn,
   type DraftFields,
 } from "./issueDraft";
 
@@ -91,5 +94,24 @@ describe("issue draft", () => {
     assert.equal(milestoneNumber(milestones, "v1.7"), 4);
     assert.equal(milestoneNumber(milestones, " later "), 2);
     assert.equal(milestoneNumber(milestones, "v2"), undefined);
+  });
+
+  it("replaces the whole value of a single field and the item under the cursor in a list", () => {
+    const milestone = "Milestone: v1";
+    assert.deepEqual(valueRange(milestone, 12, false, 11), { start: 11, end: 13 });
+    const labels = "Labels: bug,  @perf , docs";
+    // Cursor inside "perf": the item between the commas, without "@" and spaces.
+    assert.deepEqual(valueRange(labels, 16, true, 8), { start: 15, end: 19 });
+    // Cursor after the last comma.
+    assert.deepEqual(valueRange("Labels: bug, ", 13, true, 8), { start: 13, end: 13 });
+    // Cursor at the start of the value.
+    assert.deepEqual(valueRange("Labels: bug", 8, true, 8), { start: 8, end: 11 });
+  });
+
+  it("reads the values on a field line and spots the field menu", () => {
+    assert.deepEqual(valuesOn("Assignees: @Onur, ayse"), ["onur", "ayse"]);
+    assert.deepEqual(valuesOn("Text"), []);
+    assert.ok(isFieldMenu("  /"));
+    assert.ok(!isFieldMenu("a /"));
   });
 });

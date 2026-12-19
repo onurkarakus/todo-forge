@@ -43,7 +43,13 @@ export const DRAFT_FIELDS: readonly { key: DraftField; name: string; hint: strin
 ];
 
 export const DRAFT_NOTE =
-  "<!-- TodoForge: edit the title (first line), the fields and the description. Select Create Issue in the editor title bar, or press Ctrl+Enter (Cmd+Enter on macOS), to create it. Close this tab to cancel. -->";
+  "<!-- TodoForge: edit the title (first line), the fields and the description. Type / on a field, or at the start of an empty line, to pick a value from GitHub. Select Create Issue in the editor title bar, or press Ctrl+Enter (Cmd+Enter on macOS), to create it. Close this tab to cancel. -->";
+
+/** Fields with a list from GitHub; Repository is typed. */
+export const PICKABLE: readonly DraftField[] = ["assignees", "labels", "milestone"];
+
+/** Fields that take several comma-separated values. */
+export const isListField = (key: DraftField): boolean => key === "assignees" || key === "labels";
 
 const FIELD_LINE = /^(repository|assignees|labels|milestone)\s*:[ \t]*(.*)$/i;
 
@@ -175,3 +181,37 @@ export const milestoneNumber = (
   const same = milestones.filter((milestone) => milestone.title.toLowerCase() === key);
   return (same.find((milestone) => milestone.open) ?? same[0])?.number;
 };
+
+/**
+ * The part of a field line a suggestion replaces: the whole value for a single
+ * field, or the comma-separated item under the cursor for a list (without a
+ * leading `@` or spaces). Character offsets on the line.
+ */
+export const valueRange = (line: string, character: number, list: boolean, valueStart: number): { start: number; end: number } => {
+  if (!list) {
+    return { start: valueStart, end: line.length };
+  }
+  const comma = line.slice(0, character).lastIndexOf(",");
+  let start = comma >= valueStart ? comma + 1 : valueStart;
+  while (start < character && /[\s@]/.test(line[start] ?? "")) {
+    start += 1;
+  }
+  const next = line.indexOf(",", character);
+  let end = next >= 0 ? next : line.length;
+  while (end > start && /\s/.test(line[end - 1] ?? "")) {
+    end -= 1;
+  }
+  return { start, end: Math.max(start, end) };
+};
+
+/** The values already on a field line, lower-cased, to tick them in the picker. */
+export const valuesOn = (line: string): string[] => {
+  const field = fieldAt(line);
+  if (!field) {
+    return [];
+  }
+  return splitList(line.slice(field.valueStart), true).map((value) => value.toLowerCase());
+};
+
+/** Whether the text before the cursor is a lone "/", which opens the field menu. */
+export const isFieldMenu = (before: string): boolean => before.trim() === "/";
