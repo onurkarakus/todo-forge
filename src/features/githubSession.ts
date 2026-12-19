@@ -4,7 +4,16 @@ import * as vscode from "vscode";
 
 import { logError } from "../logger";
 import { repoLabel, type GitHubRepo } from "../utils/github";
-import { createGitHubClient, GITHUB_COM, GitHubApiError, type GitHubClient, type HttpResponse, type Transport } from "../utils/githubApi";
+import {
+  createGitHubClient,
+  GITHUB_COM,
+  GitHubApiError,
+  type GitHubClient,
+  type HttpResponse,
+  type Label,
+  type Milestone,
+  type Transport,
+} from "../utils/githubApi";
 
 /**
  * GitHub access for `todoforge.github.mode: api`. Every request starts from a
@@ -72,19 +81,20 @@ const userAgent = (): string => {
 export const apiModeFor = (folder: vscode.Uri | undefined): boolean =>
   vscode.workspace.isTrusted && vscode.workspace.getConfiguration("todoforge", folder).get<string>("github.mode") === "api";
 
+const enterpriseHost = (): string => {
+  const uri = (vscode.workspace.getConfiguration("github-enterprise").get<string>("uri") ?? "").trim();
+  try {
+    return uri ? new URL(uri).host.toLowerCase() : "";
+  } catch {
+    return "";
+  }
+};
+
+const providerFor = (repo: GitHubRepo): string => (repo.base === GITHUB_COM ? "github" : "github-enterprise");
+
 /** For GitHub Enterprise, VS Code signs in to the server in `github-enterprise.uri`. */
 const enterpriseReady = async (repo: GitHubRepo): Promise<boolean> => {
-  if (repo.base === GITHUB_COM) {
-    return true;
-  }
-  const uri = (vscode.workspace.getConfiguration("github-enterprise").get<string>("uri") ?? "").trim();
-  let host = "";
-  try {
-    host = uri ? new URL(uri).host.toLowerCase() : "";
-  } catch {
-    host = "";
-  }
-  if (host === new URL(repo.base).host.toLowerCase()) {
+  if (repo.base === GITHUB_COM || enterpriseHost() === new URL(repo.base).host.toLowerCase()) {
     return true;
   }
   const open = vscode.l10n.t("Open Setting");
@@ -111,19 +121,39 @@ export const clientFor = async (repo: GitHubRepo, fresh = false): Promise<GitHub
   if (testToken) {
     return createGitHubClient(repo, testToken, send, userAgent());
   }
-  const provider = repo.base === GITHUB_COM ? "github" : "github-enterprise";
   let session: vscode.AuthenticationSession | undefined;
   try {
     session = fresh
-      ? await vscode.authentication.getSession(provider, ["repo"], {
+      ? await vscode.authentication.getSession(providerFor(repo), ["repo"], {
           forceNewSession: { detail: vscode.l10n.t("GitHub did not accept the last sign-in. Sign in again to create the issue.") },
         })
-      : await vscode.authentication.getSession(provider, ["repo"], { createIfNone: true });
+      : await vscode.authentication.getSession(providerFor(repo), ["repo"], { createIfNone: true });
   } catch (error) {
     logError("GitHub sign-in did not finish", error);
     return undefined;
   }
   return session ? createGitHubClient(repo, session.accessToken, send, userAgent()) : undefined;
+};
+
+/**
+ * A client only when VS Code already has a GitHub sign-in with the `repo`
+ * scope; never asks. Used for suggestions while typing.
+ */
+export const quietClientFor = async (repo: GitHubRepo): Promise<GitHubClient | undefined> => {
+  if (repo.base !== GITHUB_COM && enterpriseHost() !== new URL(repo.base).host.toLowerCase()) {
+    return undefined;
+  }
+  const send: Transport = (request) => transport(request);
+  if (testToken) {
+    return createGitHubClient(repo, testToken, send, userAgent());
+  }
+  try {
+    const session = await vscode.authentication.getSession(providerFor(repo), ["repo"], { silent: true });
+    return session ? createGitHubClient(repo, session.accessToken, send, userAgent()) : undefined;
+  } catch (error) {
+    logError("Checking the GitHub sign-in failed", error);
+    return undefined;
+  }
 };
 
 const timeOf = (date: Date): string => date.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
@@ -162,17 +192,30 @@ export const describeError = (error: unknown, repo: GitHubRepo): string => {
 
 export const isAuthError = (error: unknown): boolean => error instanceof GitHubApiError && error.kind === "auth";
 
-/** Labels rarely change, so they are kept for five minutes per window. */
-const labelCache = new Map<string, { at: number; names: string[] }>();
+/** Labels, milestones and assignees rarely change, so they are kept for five minutes per window. */
+const listCache = new Map<string, { at: number; value: Promise<unknown> }>();
 const CACHE_MS = 5 * 60 * 1000;
 
-export const repoLabelNames = async (client: GitHubClient, repo: GitHubRepo): Promise<string[]> => {
-  const key = `${repo.base}/${repo.owner}/${repo.name}`.toLowerCase();
-  const hit = labelCache.get(key);
+const cached = <T>(repo: GitHubRepo, kind: string, load: () => Promise<T>): Promise<T> => {
+  const key = `${kind} ${repo.base}/${repo.owner}/${repo.name}`.toLowerCase();
+  const hit = listCache.get(key);
   if (hit && Date.now() - hit.at < CACHE_MS) {
-    return hit.names;
+    return hit.value as Promise<T>;
   }
-  const names = (await client.listLabels()).map((label) => label.name);
-  labelCache.set(key, { at: Date.now(), names });
-  return names;
+  // The promise is kept, so suggestions typed while the list loads share one request.
+  const value = load();
+  listCache.set(key, { at: Date.now(), value });
+  value.catch(() => listCache.delete(key));
+  return value;
 };
+
+export const repoLabels = (client: GitHubClient, repo: GitHubRepo): Promise<Label[]> => cached(repo, "labels", () => client.listLabels());
+
+export const repoLabelNames = async (client: GitHubClient, repo: GitHubRepo): Promise<string[]> =>
+  (await repoLabels(client, repo)).map((label) => label.name);
+
+export const repoMilestones = (client: GitHubClient, repo: GitHubRepo): Promise<Milestone[]> =>
+  cached(repo, "milestones", () => client.listMilestones());
+
+export const repoAssignees = (client: GitHubClient, repo: GitHubRepo): Promise<string[]> =>
+  cached(repo, "assignees", () => client.listAssignees());
