@@ -481,6 +481,16 @@
         "title": "%command.github.cancelDraft%",
         "category": "TodoForge",
         "icon": "$(close)"
+      },
+      {
+        "command": "todoforge.github.pickField",
+        "title": "%command.github.pickField%",
+        "category": "TodoForge"
+      },
+      {
+        "command": "todoforge.github.signInForSuggestions",
+        "title": "%command.github.signInForSuggestions%",
+        "category": "TodoForge"
       }
     ],
     "submenus": [
@@ -839,6 +849,14 @@
         {
           "command": "todoforge.github.cancelDraft",
           "when": "todoforge.issueDraft"
+        },
+        {
+          "command": "todoforge.github.pickField",
+          "when": "todoforge.issueDraft"
+        },
+        {
+          "command": "todoforge.github.signInForSuggestions",
+          "when": "false"
         }
       ],
       "editor/title": [

@@ -233,5 +233,11 @@
   "$(github) Create Issue": "$(github) Issue Oluştur",
   "Cancel": "İptal",
   "{0} has no milestone named \"{1}\".": "{0} içinde \"{1}\" adında bir milestone yok.",
-  "Edit Details in a Draft…": "Ayrıntıları Taslakta Düzenle…"
+  "Edit Details in a Draft…": "Ayrıntıları Taslakta Düzenle…",
+  "Milestone #{0}": "Milestone #{0}",
+  "Field to fill": "Doldurulacak alan",
+  "Set the Repository line first, for example owner/name.": "Önce Repository satırını doldurun, örneğin sahip/ad.",
+  "Loading from GitHub…": "GitHub'dan yükleniyor…",
+  "Sign In to GitHub for Suggestions…": "Öneriler İçin GitHub'a Giriş Yap…",
+  "{0} has no {1} to pick from.": "{0} içinde seçilecek {1} yok."
 }
