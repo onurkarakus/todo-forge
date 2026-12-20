@@ -256,5 +256,17 @@
   "Set Projects first": "Önce Projects alanını doldurun",
   "Your GitHub sign-in does not allow access to projects. Sign in again and allow it.": "GitHub girişiniz projelere erişime izin vermiyor. Yeniden giriş yapıp izin verin.",
   "Projects should be owner/number, for example octo-org/1.": "Projects sahip/numara biçiminde olmalı, örneğin octo-org/1.",
-  "({0} more in the TodoForge output.)": "(TodoForge çıktısında {0} tane daha var.)"
+  "({0} more in the TodoForge output.)": "(TodoForge çıktısında {0} tane daha var.)",
+  "TodoForge GitHub sync": "TodoForge GitHub eşitlemesi",
+  "GitHub limit": "GitHub sınırı",
+  "GitHub's request limit was reached. TodoForge waits until {0} before it syncs issues again.": "GitHub istek sınırına ulaşıldı. TodoForge issue'ları yeniden eşitlemek için {0} saatine kadar bekliyor.",
+  "#{0}: {1}": "#{0}: {1}",
+  "Close Issues": "Issue'ları Kapat",
+  "Keep Open": "Açık Kalsın",
+  "These TODOs are marked done but their GitHub issues are open: {0}. Close the issues?": "Bu TODO'lar bitti olarak işaretli ama GitHub issue'ları açık: {0}. Issue'lar kapatılsın mı?",
+  "{0} issue(s) closed": "{0} issue kapatıldı",
+  "{0} issue(s) reopened": "{0} issue yeniden açıldı",
+  "{0} TODO(s) updated from GitHub": "{0} TODO GitHub'dan güncellendi",
+  "TodoForge: TODOs and GitHub issues agree.": "TodoForge: TODO'lar ve GitHub issue'ları uyumlu.",
+  "No TODO here carries a GitHub issue number yet, or todoforge.github.mode is not api. Create an issue from a TODO first.": "Burada henüz GitHub issue numarası taşıyan bir TODO yok ya da todoforge.github.mode api değil. Önce bir TODO'dan issue oluşturun."
 }

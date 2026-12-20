@@ -483,6 +483,12 @@
         "icon": "$(close)"
       },
       {
+        "command": "todoforge.github.syncStatus",
+        "title": "%command.github.syncStatus%",
+        "category": "TodoForge",
+        "icon": "$(sync)"
+      },
+      {
         "command": "todoforge.github.pickField",
         "title": "%command.github.pickField%",
         "category": "TodoForge"
@@ -620,6 +626,11 @@
           "command": "todoforge.refreshChanges",
           "when": "view == todoforge.changes",
           "group": "navigation@1"
+        },
+        {
+          "command": "todoforge.github.syncStatus",
+          "when": "view == todoforge.tree && todoforge.githubApi",
+          "group": "3_github@1"
         }
       ],
       "view/item/context": [
@@ -2003,6 +2014,45 @@
           "markdownDescription": "%config.github.mode%",
           "order": 46,
           "scope": "resource"
+        },
+        "todoforge.github.statusTag": {
+          "type": "object",
+          "default": {
+            "closeIssue": "done",
+            "reopenIssue": "todo"
+          },
+          "properties": {
+            "closeIssue": {
+              "type": "string",
+              "description": "%config.github.statusTag.closeIssue%"
+            },
+            "reopenIssue": {
+              "type": "string",
+              "description": "%config.github.statusTag.reopenIssue%"
+            },
+            "uncloseIssue": {
+              "type": "string",
+              "description": "%config.github.statusTag.uncloseIssue%"
+            }
+          },
+          "additionalProperties": false,
+          "markdownDescription": "%config.github.statusTag%",
+          "order": 48,
+          "scope": "resource"
+        },
+        "todoforge.github.writeStatusToComment": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "%config.github.writeStatusToComment%",
+          "order": 49,
+          "scope": "resource"
+        },
+        "todoforge.github.autoSync": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "%config.github.autoSync%",
+          "order": 50,
+          "scope": "window"
         },
         "todoforge.migrateFromTodoTree": {
           "type": "boolean",
