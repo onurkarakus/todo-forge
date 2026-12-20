@@ -2,13 +2,15 @@ import * as vscode from "vscode";
 
 import { type ApiIssueRequest, configuredLabels } from "./githubCreate";
 import { linkIssues, offerTicketUrl, type IssueLink } from "./githubLink";
+import { placeIssue, resolveProject, showProjectWarnings } from "./githubProject";
 import { clientFor, describeError, isAuthError, repoAssignees, repoLabelNames } from "./githubSession";
 
 import { logError, logInfo } from "../logger";
 import { repoLabel, sameRepo, singleIssueBody, type GitHubRepo } from "../utils/github";
-import { findByName, GitHubApiError, type GitHubClient } from "../utils/githubApi";
+import { findByName, GitHubApiError, type GitHubClient, type ProjectInfo } from "../utils/githubApi";
 import { looksLikeLogin, milestoneNumber } from "../utils/issueDraft";
 import { assignableOnly, runPlan, type ChildSpec, type IssueSpec, type PlanProgress, type PlanResult } from "../utils/issuePlan";
+import { placement, withDueLine, type ProjectPlacement } from "../utils/projectFields";
 
 /**
  * Several TODOs in `api` mode: a parent issue with one GitHub sub-issue per
@@ -28,6 +30,12 @@ export interface SubIssueJob {
   parent: IssueSpec;
   children: readonly ChosenChild[];
   milestone?: string;
+  /** `owner/number`; the parent and every sub-issue are added to it. */
+  project?: string;
+  /** The parent's Status as written in the draft; sub-issues without a `~status` take it too. */
+  status?: string;
+  /** The parent's due date. */
+  due?: string;
   /** Kept by the draft between tries. */
   progress: PlanProgress;
   /** From the draft: a failed run can be sent again from there. */
@@ -64,7 +72,11 @@ const optional = async <T>(load: () => Promise<T>, fallback: T, what: string): P
  * configured ones, its tag when the repository has that label, and its owner
  * when GitHub can assign them.
  */
-const childSpecs = async (client: GitHubClient, job: SubIssueJob): Promise<ChildSpec[]> => {
+interface PlannedChild extends ChildSpec {
+  place?: ProjectPlacement;
+}
+
+const childSpecs = async (client: GitHubClient, job: SubIssueJob, project: ProjectInfo | undefined): Promise<PlannedChild[]> => {
   const { request, repo } = job;
   const chosen = job.children.flatMap((child) => {
     const match = request.matches[child.key - 1];
@@ -84,17 +96,25 @@ const childSpecs = async (client: GitHubClient, job: SubIssueJob): Promise<Child
       }
     }
     const owner = match.meta?.owner;
+    // A sub-issue keeps its own status, priority and due date, and takes the parent's status when it has none.
+    const place = project
+      ? placement(project, { status: match.meta?.status ?? job.status, priority: match.meta?.priority, due: match.meta?.due })
+      : undefined;
+    if (place?.priorityLabel && !labels.some((label) => label.toLowerCase() === place.priorityLabel?.toLowerCase())) {
+      labels.push(place.priorityLabel);
+    }
     return {
       key: String(child.key),
       title: child.title,
       body: singleIssueBody(repo, item),
       labels,
       assignees: looksLikeLogin(owner) ? assignableOnly([owner], assignable) : [],
+      place,
     };
   });
 };
 
-const run = (client: GitHubClient, job: SubIssueJob): Thenable<PlanResult> =>
+const run = (client: GitHubClient, job: SubIssueJob, warnings: string[]): Thenable<PlanResult> =>
   vscode.window.withProgress(
     { location: vscode.ProgressLocation.Notification, title: vscode.l10n.t("GitHub: {0}", repoLabel(job.repo)) },
     async (progress) => {
@@ -102,12 +122,27 @@ const run = (client: GitHubClient, job: SubIssueJob): Thenable<PlanResult> =>
       let last = 0;
       try {
         const milestone = await resolveMilestone(client, job.repo, job.milestone);
-        const children = await childSpecs(client, job);
-        return await runPlan(client, { parent: job.parent, children, milestone }, job.progress, (done, total) => {
-          if (done < total) {
-            progress.report({ message: vscode.l10n.t("Creating sub-issue {0} of {1}…", done + 1, total), increment: ((done - last) * 100) / total });
-            last = done;
-          }
+        const project = await resolveProject(client, job.repo, job.project, job.status);
+        const children = await childSpecs(client, job, project);
+        const parentPlace = project ? placement(project, { status: job.status, due: job.due }) : undefined;
+        const parent: IssueSpec = {
+          ...job.parent,
+          body: parentPlace?.dueInBody === false ? job.parent.body : withDueLine(job.parent.body, job.due),
+        };
+        const places = new Map(children.map((child) => [child.key, child.place]));
+        return await runPlan(client, { parent, children, milestone }, job.progress, {
+          onStep: (done, total) => {
+            if (done < total) {
+              progress.report({ message: vscode.l10n.t("Creating sub-issue {0} of {1}…", done + 1, total), increment: ((done - last) * 100) / total });
+              last = done;
+            }
+          },
+          onCreated: async (issue, key) => {
+            const place = key === undefined ? parentPlace : places.get(key);
+            if (project && place) {
+              warnings.push(...(await placeIssue(client, project, issue, place)));
+            }
+          },
         });
       } catch (error) {
         return { ...job.progress, unlinked: [], error };
@@ -118,18 +153,20 @@ const run = (client: GitHubClient, job: SubIssueJob): Thenable<PlanResult> =>
 /** Creates the issues, writes each number into its TODO and says how it went. Returns true when every issue exists. */
 export const createWithSubIssues = async (job: SubIssueJob): Promise<boolean> => {
   const { repo, request } = job;
-  let client = await clientFor(repo);
+  const project = !!job.project;
+  let client = await clientFor(repo, { project });
   if (!client) {
     void vscode.window.showInformationMessage(vscode.l10n.t("GitHub sign-in was cancelled. No issue was created."));
     return false;
   }
-  let result = await run(client, job);
+  const warnings: string[] = [];
+  let result = await run(client, job, warnings);
   if (result.error && isAuthError(result.error)) {
     const again = vscode.l10n.t("Sign In Again");
     const choice = await vscode.window.showWarningMessage(describeError(result.error, repo), again);
-    client = choice === again ? await clientFor(repo, true) : undefined;
+    client = choice === again ? await clientFor(repo, { fresh: true, project }) : undefined;
     if (client) {
-      result = await run(client, job);
+      result = await run(client, job, warnings);
     }
   }
 
@@ -157,6 +194,7 @@ export const createWithSubIssues = async (job: SubIssueJob): Promise<boolean> =>
   if (parent) {
     logInfo(`Created issue #${parent.number} with ${made} of ${wanted} sub-issues in ${repoLabel(repo)}`);
   }
+  showProjectWarnings(warnings);
   if (result.linkRefused !== undefined && parent) {
     void vscode.window.showWarningMessage(
       vscode.l10n.t("GitHub did not link the sub-issues ({0}). Each of them says \"Part of #{1}\" instead.", result.linkRefused, parent.number),

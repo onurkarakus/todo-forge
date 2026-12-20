@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "mocha";
 
 import { GitHubApiError, type CreatedIssue, type GitHubClient, type NewIssue } from "./githubApi";
-import { assignableOnly, parentBody, partOf, runPlan, sharedOf, type IssuePlan, type PlanProgress } from "./issuePlan";
+import { assignableOnly, latestDue, parentBody, partOf, runPlan, sharedOf, type IssuePlan, type PlanProgress } from "./issuePlan";
 
 interface Call {
   kind: "create" | "link";
@@ -36,6 +36,11 @@ const fakeClient = (failAt?: { call: number; error: Error }): { client: GitHubCl
     listLabels: async () => [],
     listMilestones: async () => [],
     listAssignees: async () => [],
+    findProject: () => Promise.reject(new Error("not used")),
+    listProjects: async () => [],
+    addToProject: async () => "item",
+    setOption: async () => undefined,
+    setDate: async () => undefined,
   };
   return { client, calls };
 };
@@ -55,7 +60,13 @@ describe("issue plan", () => {
   it("creates the parent, then each child with the parent's milestone, and links it", async () => {
     const { client, calls } = fakeClient();
     const steps: string[] = [];
-    const result = await runPlan(client, plan, fresh(), (done, total) => steps.push(`${done}/${total}`));
+    const created: string[] = [];
+    const result = await runPlan(client, plan, fresh(), {
+      onStep: (done, total) => steps.push(`${done}/${total}`),
+      onCreated: async (issue, key) => {
+        created.push(`${key ?? "parent"}:#${issue.number}`);
+      },
+    });
     assert.equal(result.error, undefined);
     assert.equal(result.parent?.number, 10);
     assert.deepEqual([...result.children.entries()].map(([key, issue]) => [key, issue.number]), [["1", 11], ["2", 12]]);
@@ -66,6 +77,7 @@ describe("issue plan", () => {
     assert.deepEqual(calls[1]?.issue?.labels, ["perf", "bug"]);
     assert.deepEqual(calls[2], { kind: "link", parent: 10, child: 1100 });
     assert.deepEqual(steps, ["0/2", "1/2", "2/2"]);
+    assert.deepEqual(created, ["parent:#10", "1:#11", "2:#12"]);
   });
 
   it("keeps what was made when it stops, and a retry makes only the rest", async () => {
@@ -114,5 +126,7 @@ describe("issue plan", () => {
     ]);
     assert.equal(body, "3 TODOs in `src/cache`, one sub-issue each.\n\n- `src/cache/a.ts` (2)\n- `src/cache/b.ts`");
     assert.equal(partOf("Body\n", 7), "Body\n\nPart of #7");
+    assert.equal(latestDue(["2026-12-01", undefined, "2027-01-05", "2026-12-24"]), "2027-01-05");
+    assert.equal(latestDue([undefined]), undefined);
   });
 });

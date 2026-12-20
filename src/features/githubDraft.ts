@@ -6,6 +6,7 @@ import * as vscode from "vscode";
 
 import { announceIssue, configuredLabels, createSignedIn, sharedLabels, type ApiIssueRequest } from "./githubCreate";
 import { registerDraftSuggestions } from "./githubDraftSuggest";
+import { configuredProject, createOne, resolveProject } from "./githubProject";
 import { createWithSubIssues, resolveMilestone } from "./githubSubIssues";
 import { documentOf } from "./notebooks";
 
@@ -22,7 +23,7 @@ import {
   parseDraft,
   type DraftFields,
 } from "../utils/issueDraft";
-import { parentBody, type PlanProgress } from "../utils/issuePlan";
+import { latestDue, parentBody, type PlanProgress } from "../utils/issuePlan";
 
 /**
  * The `NewIssue.md` draft behind the pencil button of **Create GitHub
@@ -95,6 +96,7 @@ const initialFields = async (request: ApiIssueRequest, title: string): Promise<D
   const first = request.matches[0] as TodoMatch;
   const firstItem = request.items[0] as IssueItem;
   const configured = configuredLabels(first);
+  const project = configuredProject(first.workspaceFolder ? vscode.Uri.file(first.workspaceFolder) : undefined);
   if (request.matches.length > 1) {
     return {
       title,
@@ -102,6 +104,10 @@ const initialFields = async (request: ApiIssueRequest, title: string): Promise<D
       assignees: [],
       labels: mergeLabels(configured, sharedLabels(request.matches)),
       milestone: "",
+      project,
+      // Empty Status: the parent goes to Backlog, and each sub-issue follows its own ~status.
+      status: "",
+      due: latestDue(request.matches.map((match) => match.meta?.due)) ?? "",
       body: parentBody(request.items),
       subIssues: request.items.map((item, index) => ({
         key: index + 1,
@@ -118,6 +124,10 @@ const initialFields = async (request: ApiIssueRequest, title: string): Promise<D
     assignees: looksLikeLogin(owner) ? [owner] : [],
     labels: mergeLabels(configured, first.meta?.labels ?? []),
     milestone: "",
+    project,
+    // Status is a project field; without a project the TODO's ~status is not sent.
+    status: project ? (first.meta?.status ?? "") : "",
+    due: first.meta?.due ?? "",
     body: await singleBody(request.repo, first, firstItem),
   };
 };
@@ -206,15 +216,15 @@ export const createIssueDrafts = (): IssueDrafts & vscode.Disposable => {
     remove(state);
   };
 
-  const issueFrom = async (client: GitHubClient, repo: GitHubRepo, fields: DraftFields): Promise<CreatedIssue> => {
+  const issueFrom = async (client: GitHubClient, repo: GitHubRepo, fields: DraftFields, match: TodoMatch | undefined): Promise<CreatedIssue> => {
     const milestone = await resolveMilestone(client, repo, fields.milestone);
-    const created = await client.createIssue({
-      title: fields.title,
-      body: fields.body,
-      labels: fields.labels,
-      assignees: fields.assignees,
-      milestone,
-    });
+    const project = await resolveProject(client, repo, fields.project, fields.status);
+    const created = await createOne(
+      client,
+      { title: fields.title, body: fields.body, labels: fields.labels, assignees: fields.assignees, milestone },
+      project,
+      { status: fields.status || undefined, priority: match?.meta?.priority, due: fields.due || undefined },
+    );
     logInfo(`Created issue #${created.number} in ${repoLabel(repo)} from a draft`);
     return created;
   };
@@ -254,6 +264,9 @@ export const createIssueDrafts = (): IssueDrafts & vscode.Disposable => {
           parent: { title: fields.title, body: fields.body, labels: fields.labels, assignees: fields.assignees },
           children: (fields.subIssues ?? []).filter((item) => item.included).map((item) => ({ key: item.key, title: item.title })),
           milestone: fields.milestone,
+          project: fields.project || undefined,
+          status: fields.status || undefined,
+          due: fields.due || undefined,
           progress: state.progress,
           fromDraft: true,
         });
@@ -264,14 +277,18 @@ export const createIssueDrafts = (): IssueDrafts & vscode.Disposable => {
         }
         return;
       }
-      const created = await createSignedIn(repo, (client) =>
-        vscode.window.withProgress(
-          { location: vscode.ProgressLocation.Notification, title: vscode.l10n.t("GitHub: {0}", repoLabel(repo)) },
-          async (progress) => {
-            progress.report({ message: vscode.l10n.t("Creating the issue…") });
-            return issueFrom(client, repo, fields);
-          },
-        ),
+      const created = await createSignedIn(
+        repo,
+        (client) =>
+          vscode.window.withProgress(
+            { location: vscode.ProgressLocation.Notification, title: vscode.l10n.t("GitHub: {0}", repoLabel(repo)) },
+            async (progress) => {
+              progress.report({ message: vscode.l10n.t("Creating the issue…") });
+              return issueFrom(client, repo, fields, state.request.matches[0]);
+            },
+          ),
+        undefined,
+        { project: !!fields.project },
       );
       if (!created) {
         // The tab may have been closed while the request ran.

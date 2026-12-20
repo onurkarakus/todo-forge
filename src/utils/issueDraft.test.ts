@@ -22,6 +22,9 @@ const base: DraftFields = {
   assignees: ["onur"],
   labels: ["TODO", "perf"],
   milestone: "",
+  project: "",
+  status: "",
+  due: "",
   body: "TODO in `src/a.ts:3`",
 };
 
@@ -35,6 +38,9 @@ describe("issue draft", () => {
     assert.equal(lines[3], "Assignees: onur");
     assert.equal(lines[4], "Labels: TODO, perf");
     assert.equal(lines[5], "Milestone: ");
+    assert.equal(lines[6], "Projects: ");
+    assert.equal(lines[7], "Status: ");
+    assert.equal(lines[8], "Due: ");
     assert.ok(text.includes(DRAFT_NOTE));
   });
 
@@ -140,5 +146,19 @@ describe("issue draft", () => {
     assert.ok(none.errors.some((error) => error.includes("Tick at least one")));
     // A single-TODO draft leaves a "## Sub-issues" heading in the description.
     assert.ok(parseDraft(text).fields.body.includes("## Sub-issues"));
+  });
+
+  it("reads the project lines and checks them", () => {
+    const parsed = parseDraft(formatDraft({ ...base, project: "octo/1", status: "In progress", due: "2026-12-31" }));
+    assert.deepEqual(parsed.errors, []);
+    assert.equal(parsed.fields.project, "octo/1");
+    assert.equal(parsed.fields.status, "In progress");
+    assert.equal(parsed.fields.due, "2026-12-31");
+    assert.equal(parseDraft("T\n\nRepository: octo/repo\nProject: octo/2\n\nBody").fields.project, "octo/2");
+    const wrong = parseDraft(formatDraft({ ...base, project: "octo", status: "Backlog", due: "2026-02-30" }));
+    assert.equal(wrong.errors.length, 2);
+    const statusOnly = parseDraft(formatDraft({ ...base, status: "Backlog" }));
+    assert.ok(statusOnly.errors.some((error) => error.includes("Set Projects too")));
+    assert.deepEqual(fieldAt("Projects: o"), { key: "project", valueStart: 10 });
   });
 });

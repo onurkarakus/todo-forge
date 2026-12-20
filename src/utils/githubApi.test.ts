@@ -7,6 +7,8 @@ import {
   createGitHubClient,
   errorFromResponse,
   GitHubApiError,
+  parseProject,
+  projectInfoFrom,
   quickLabels,
   type HttpRequest,
   type HttpResponse,
@@ -100,6 +102,74 @@ describe("github api", () => {
     assert.equal(requests[0]?.method, "POST");
     assert.equal(requests[0]?.url, "https://api.github.com/repos/octo/repo/issues/7/sub_issues");
     assert.deepEqual(JSON.parse(requests[0]?.body ?? "{}"), { sub_issue_id: 1234 });
+  });
+
+  it("finds a project's Status, Priority and due date fields over GraphQL", async () => {
+    const { requests, transport } = fake([
+      ok({
+        data: {
+          repositoryOwner: {
+            projectV2: {
+              id: "PVT_1",
+              title: "Roadmap",
+              fields: {
+                nodes: [
+                  { id: "F_title", name: "Title", dataType: "TITLE" },
+                  { id: "F_status", name: "Status", options: [{ id: "o1", name: "Backlog" }, { id: "o2", name: "In progress" }] },
+                  { id: "F_prio", name: "Priority", options: [{ id: "p1", name: "High" }] },
+                  { id: "F_start", name: "Start date", dataType: "DATE" },
+                  { id: "F_due", name: "Due date", dataType: "DATE" },
+                ],
+              },
+            },
+          },
+        },
+      }),
+    ]);
+    const project = await createGitHubClient(repo, "t", transport, "ua").findProject("octo", 3);
+    assert.equal(requests[0]?.url, "https://api.github.com/graphql");
+    assert.deepEqual(JSON.parse(requests[0]?.body ?? "{}").variables, { login: "octo", number: 3 });
+    assert.equal(project.title, "Roadmap");
+    assert.deepEqual(project.status?.options.map((option) => option.name), ["Backlog", "In progress"]);
+    assert.equal(project.priority?.id, "F_prio");
+    // "Start date" is a date field but not a due date.
+    assert.deepEqual(project.due, { id: "F_due", name: "Due date" });
+    assert.equal(projectInfoFrom({}), undefined);
+  });
+
+  it("turns GraphQL errors into typed errors, a missing project scope among them", async () => {
+    const { transport } = fake([
+      ok({ errors: [{ type: "INSUFFICIENT_SCOPES", message: "Your token has not been granted the required scopes" }] }),
+      ok({ data: { repositoryOwner: { projectV2: null } } }),
+      ok({ errors: [{ message: "Something else" }] }),
+    ]);
+    const client = createGitHubClient(repo, "t", transport, "ua");
+    await assert.rejects(client.findProject("octo", 1), (error: unknown) => error instanceof GitHubApiError && error.kind === "scope");
+    await assert.rejects(client.findProject("octo", 2), (error: unknown) => error instanceof GitHubApiError && error.kind === "notFound");
+    await assert.rejects(client.listProjects("octo"), (error: unknown) => error instanceof GitHubApiError && error.kind === "graphql");
+  });
+
+  it("lists open projects and adds an issue to one with its field values", async () => {
+    const { requests, transport } = fake([
+      ok({ data: { repositoryOwner: { projectsV2: { nodes: [{ number: 1, title: "Old", closed: true }, { number: 2, title: "Now", closed: false }] } } } }),
+      ok({ data: { addProjectV2ItemById: { item: { id: "PVTI_9" } } } }),
+      ok({ data: { updateProjectV2ItemFieldValue: { clientMutationId: null } } }),
+      ok({ data: { updateProjectV2ItemFieldValue: { clientMutationId: null } } }),
+    ]);
+    const client = createGitHubClient(repo, "t", transport, "ua");
+    assert.deepEqual(await client.listProjects("octo"), [{ number: 2, title: "Now" }]);
+    assert.equal(await client.addToProject("PVT_1", "I_5"), "PVTI_9");
+    await client.setOption("PVT_1", "PVTI_9", "F_status", "o2");
+    await client.setDate("PVT_1", "PVTI_9", "F_due", "2026-12-31");
+    assert.deepEqual(JSON.parse(requests[2]?.body ?? "{}").variables.value, { singleSelectOptionId: "o2" });
+    assert.deepEqual(JSON.parse(requests[3]?.body ?? "{}").variables.value, { date: "2026-12-31" });
+  });
+
+  it("reads a project as owner/number", () => {
+    assert.deepEqual(parseProject(" octo-org/12 "), { owner: "octo-org", number: 12 });
+    assert.equal(parseProject("octo-org/0"), undefined);
+    assert.equal(parseProject("octo-org"), undefined);
+    assert.equal(parseProject("https://github.com/orgs/octo/projects/1"), undefined);
   });
 
   it("turns error answers into typed errors, rate limits with a reset time", () => {

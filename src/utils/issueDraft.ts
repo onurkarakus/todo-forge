@@ -9,6 +9,9 @@
  * Assignees: onur
  * Labels: todo, tech debt
  * Milestone: v1.7
+ * Projects: octo-org/1
+ * Status: Backlog
+ * Due: 2026-12-20
  *
  * Description…
  *
@@ -18,6 +21,7 @@
  */
 
 import { MAX_ISSUE_BODY_LENGTH, parseRepositorySetting, type GitHubRepo } from "./github";
+import { parseProject } from "./githubApi";
 
 export interface DraftSubIssue {
   /** Place of the TODO in the selection, from 1. */
@@ -34,6 +38,12 @@ export interface DraftFields {
   assignees: readonly string[];
   labels: readonly string[];
   milestone: string;
+  /** `owner/number`. */
+  project: string;
+  /** A Status option of the project. */
+  status: string;
+  /** YYYY-MM-DD: the project's date field, or a line in the body without a project. */
+  due: string;
   body: string;
   subIssues?: readonly DraftSubIssue[];
 }
@@ -45,7 +55,7 @@ export interface ParsedDraft {
   errors: string[];
 }
 
-export type DraftField = "repository" | "assignees" | "labels" | "milestone";
+export type DraftField = "repository" | "assignees" | "labels" | "milestone" | "project" | "status" | "due";
 
 /** Field lines, in the order they are written, with the hint shown when a line is empty. */
 export const DRAFT_FIELDS: readonly { key: DraftField; name: string; hint: string }[] = [
@@ -53,13 +63,16 @@ export const DRAFT_FIELDS: readonly { key: DraftField; name: string; hint: strin
   { key: "assignees", name: "Assignees", hint: "Comma-separated usernames, either @username or just username" },
   { key: "labels", name: "Labels", hint: "Comma-separated labels" },
   { key: "milestone", name: "Milestone", hint: "Milestone title" },
+  { key: "project", name: "Projects", hint: "Project as owner/number, for example octo-org/1" },
+  { key: "status", name: "Status", hint: "Project status, for example Backlog" },
+  { key: "due", name: "Due", hint: "Due date, YYYY-MM-DD" },
 ];
 
 export const DRAFT_NOTE =
   "<!-- TodoForge: edit the title (first line), the fields and the description. Type / on a field, or at the start of an empty line, to pick a value from GitHub. Select Create Issue in the editor title bar, or press Ctrl+Enter (Cmd+Enter on macOS), to create it. Close this tab to cancel. -->";
 
-/** Fields with a list from GitHub; Repository is typed. */
-export const PICKABLE: readonly DraftField[] = ["assignees", "labels", "milestone"];
+/** Fields with a list from GitHub; Repository and Due are typed. */
+export const PICKABLE: readonly DraftField[] = ["assignees", "labels", "milestone", "project", "status"];
 
 /** Fields that take several comma-separated values. */
 export const isListField = (key: DraftField): boolean => key === "assignees" || key === "labels";
@@ -70,7 +83,13 @@ const SUB_ISSUES_NOTE = "<!-- TodoForge: one sub-issue per ticked TODO. Untick a
 
 const SUB_ISSUE_LINE = /^\s*[-*]\s+\[([ xX])\]\s*(.*?)\s*<!--\s*todo:(\d+)(?:\s+([^>]*?))?\s*-->\s*$/;
 
-const FIELD_LINE = /^(repository|assignees|labels|milestone)\s*:[ \t]*(.*)$/i;
+const FIELD_LINE = /^(repository|assignees|labels|milestone|projects?|status|due)\s*:[ \t]*(.*)$/i;
+
+/** "Projects" and "Project" are the same line. */
+const keyOf = (name: string): DraftField => {
+  const lower = name.toLowerCase();
+  return lower === "projects" ? "project" : (lower as DraftField);
+};
 
 /** A GitHub username: letters, digits and single hyphens, up to 39 characters. */
 export const looksLikeLogin = (value: string | undefined): value is string =>
@@ -115,6 +134,14 @@ export const formatDraft = (fields: DraftFields): string => {
   return lines.join("\n");
 };
 
+const validDate = (value: string): boolean => {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    return false;
+  }
+  const date = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
+};
+
 /** Removes TodoForge's own note; other HTML comments stay in the description. */
 const stripNote = (text: string): string => text.replace(/<!--\s*TodoForge:[\s\S]*?-->/g, "");
 
@@ -152,7 +179,7 @@ export const parseDraft = (text: string, expectSubIssues = false): ParsedDraft =
   if (title) {
     index += 1;
   }
-  const fields: DraftFields = { title, repository: "", assignees: [], labels: [], milestone: "", body: "" };
+  const fields: DraftFields = { title, repository: "", assignees: [], labels: [], milestone: "", project: "", status: "", due: "", body: "" };
   while (index < lines.length && (lines[index] ?? "").trim() === "") {
     index += 1;
   }
@@ -161,7 +188,7 @@ export const parseDraft = (text: string, expectSubIssues = false): ParsedDraft =
     if (!found) {
       break;
     }
-    const key = (found[1] ?? "").toLowerCase() as DraftField;
+    const key = keyOf(found[1] ?? "");
     const value = (found[2] ?? "").trim();
     if (key === "assignees") {
       fields.assignees = splitList(value, true);
@@ -199,6 +226,15 @@ export const parseDraft = (text: string, expectSubIssues = false): ParsedDraft =
   if (badLogin) {
     errors.push(`"${badLogin}" is not a GitHub username.`);
   }
+  if (fields.project && !parseProject(fields.project)) {
+    errors.push("Projects should be owner/number, for example octo-org/1.");
+  }
+  if (fields.status && !fields.project) {
+    errors.push("Status is a project field. Set Projects too, or clear Status.");
+  }
+  if (fields.due && !validDate(fields.due)) {
+    errors.push("Due should be a date such as 2026-12-31.");
+  }
   if (fields.body.length > MAX_ISSUE_BODY_LENGTH) {
     errors.push("The description is too long for GitHub. Shorten it.");
   }
@@ -207,11 +243,11 @@ export const parseDraft = (text: string, expectSubIssues = false): ParsedDraft =
 
 /** Which field line the text is, and where its value starts. */
 export const fieldAt = (line: string): { key: DraftField; valueStart: number } | undefined => {
-  const found = /^(\s*)(repository|assignees|labels|milestone)\s*:[ \t]*/i.exec(line);
+  const found = /^(\s*)(repository|assignees|labels|milestone|projects?|status|due)\s*:[ \t]*/i.exec(line);
   if (!found) {
     return undefined;
   }
-  return { key: (found[2] ?? "").toLowerCase() as DraftField, valueStart: found[0].length };
+  return { key: keyOf(found[2] ?? ""), valueStart: found[0].length };
 };
 
 /** Up to `radius` lines on each side of `line`, fenced as code. Empty edge lines are dropped. */

@@ -248,5 +248,13 @@
   "Created #{0} with {1} sub-issues in {2}. {3} TODOs now carry their issue number.": "{2} içinde #{0} ve {1} sub-issue oluşturuldu. {3} TODO artık kendi issue numarasını taşıyor.",
   "Created #{0} with {1} sub-issues in {2}.": "{2} içinde #{0} ve {1} sub-issue oluşturuldu.",
   "#{0} is already in {1}. Set Repository back to it to create the rest.": "#{0} zaten {1} içinde. Kalanları oluşturmak için Repository'yi oraya geri alın.",
-  "{0} TODOs are selected. Pick at most {1} to make one sub-issue each, or use the browser form for one issue with a checklist.": "{0} TODO seçili. Her biri için bir sub-issue açmak üzere en fazla {1} tane seçin ya da tek issue ve kontrol listesi için tarayıcı formunu kullanın."
+  "{0} TODOs are selected. Pick at most {1} to make one sub-issue each, or use the browser form for one issue with a checklist.": "{0} TODO seçili. Her biri için bir sub-issue açmak üzere en fazla {1} tane seçin ya da tek issue ve kontrol listesi için tarayıcı formunu kullanın.",
+  "Project {0} has no Status field. Clear Status.": "{0} projesinde Status alanı yok. Status satırını boşaltın.",
+  "Status \"{0}\" is not in project {1}. Options: {2}.": "\"{0}\" durumu {1} projesinde yok. Seçenekler: {2}.",
+  "#{0} was not added to project {1}: {2}": "#{0}, {1} projesine eklenemedi: {2}",
+  "A project field of #{0} was not set: {1}": "#{0} için bir proje alanı ayarlanamadı: {1}",
+  "Set Projects first": "Önce Projects alanını doldurun",
+  "Your GitHub sign-in does not allow access to projects. Sign in again and allow it.": "GitHub girişiniz projelere erişime izin vermiyor. Yeniden giriş yapıp izin verin.",
+  "Projects should be owner/number, for example octo-org/1.": "Projects sahip/numara biçiminde olmalı, örneğin octo-org/1.",
+  "({0} more in the TodoForge output.)": "(TodoForge çıktısında {0} tane daha var.)"
 }
