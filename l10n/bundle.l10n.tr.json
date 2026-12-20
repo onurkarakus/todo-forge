@@ -268,5 +268,11 @@
   "{0} issue(s) reopened": "{0} issue yeniden açıldı",
   "{0} TODO(s) updated from GitHub": "{0} TODO GitHub'dan güncellendi",
   "TodoForge: TODOs and GitHub issues agree.": "TodoForge: TODO'lar ve GitHub issue'ları uyumlu.",
-  "No TODO here carries a GitHub issue number yet, or todoforge.github.mode is not api. Create an issue from a TODO first.": "Burada henüz GitHub issue numarası taşıyan bir TODO yok ya da todoforge.github.mode api değil. Önce bir TODO'dan issue oluşturun."
+  "No TODO here carries a GitHub issue number yet, or todoforge.github.mode is not api. Create an issue from a TODO first.": "Burada henüz GitHub issue numarası taşıyan bir TODO yok ya da todoforge.github.mode api değil. Önce bir TODO'dan issue oluşturun.",
+  "No TODO is linked to a closed issue (as of the last sync). Run Sync GitHub Issue Status first to check again.": "Kapalı bir issue'ya bağlı TODO yok (son eşitlemeye göre). Yeniden kontrol için önce GitHub Issue Durumunu Eşitle komutunu çalıştırın.",
+  "Remove TODOs whose issues are closed": "Issue'su kapalı TODO'ları kaldır",
+  "Untick any TODO you want to keep.": "Tutmak istediğiniz TODO'ların işaretini kaldırın.",
+  "Remove {0} TODO(s)": "{0} TODO'yu Kaldır",
+  "Remove {0} TODO comment(s) from your files? You can undo this in each file.": "{0} TODO yorumu dosyalarınızdan kaldırılsın mı? Her dosyada geri alabilirsiniz.",
+  "TodoForge removed {0} TODO(s).": "TodoForge {0} TODO'yu kaldırdı."
 }
