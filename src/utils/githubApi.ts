@@ -106,6 +106,18 @@ export interface RemoteIssue {
   number: number;
   closed: boolean;
   updatedAt: string;
+  /** Logins, first one first. */
+  assignees: string[];
+  /** The due date from the project's date field, when a project was asked for. */
+  due?: string;
+  /** The issue's item in that project, needed to change the due date. */
+  itemId?: string;
+}
+
+/** A project and the name of its due date field, for `issueStates`. */
+export interface ProjectDueField {
+  id: string;
+  dueField?: string;
 }
 
 export interface ChangedIssues {
@@ -132,12 +144,18 @@ export interface GitHubClient {
   addToProject(projectId: string, contentId: string): Promise<string>;
   setOption(projectId: string, itemId: string, fieldId: string, optionId: string): Promise<void>;
   setDate(projectId: string, itemId: string, fieldId: string, date: string): Promise<void>;
-  /** Open or closed for many issues, 50 per request. Numbers that are pull requests or missing are left out. */
-  issueStates(numbers: readonly number[]): Promise<Map<number, RemoteIssue>>;
+  /**
+   * Open/closed and assignees for many issues, 50 per request, plus the due
+   * date when a project is given. Numbers that are pull requests or missing are left out.
+   */
+  issueStates(numbers: readonly number[], project?: ProjectDueField): Promise<Map<number, RemoteIssue>>;
   /** Issues updated since `since`; with the last ETag an unchanged answer is a cheap 304. Pull requests are left out. */
   changedSince(since: string, etag?: string): Promise<ChangedIssues>;
   /** Closes (as completed) or reopens an issue. */
   setIssueState(number: number, closed: boolean): Promise<void>;
+  /** Replaces the issue's assignees; an empty list unassigns everyone. */
+  setAssignees(number: number, logins: readonly string[]): Promise<void>;
+  clearDate(projectId: string, itemId: string, fieldId: string): Promise<void>;
 }
 
 export const GITHUB_COM = "https://github.com";
@@ -214,6 +232,9 @@ export const errorFromResponse = (response: HttpResponse): GitHubApiError => {
 };
 
 const encode = (value: string): string => encodeURIComponent(value);
+
+const loginsOf = (nodes: unknown): string[] =>
+  (Array.isArray(nodes) ? nodes : []).map(asRecord).flatMap((node) => (typeof node.login === "string" ? [node.login] : []));
 
 /** `octo-org/5` → owner and number; undefined for anything else. */
 export const parseProject = (value: string): { owner: string; number: number } | undefined => {
@@ -433,24 +454,47 @@ export const createGitHubClient = (repo: GitHubRepo, token: string, transport: T
       }
       return id;
     },
-    issueStates: async (numbers) => {
+    issueStates: async (numbers, project) => {
       const result = new Map<number, RemoteIssue>();
       const unique = [...new Set(numbers)].filter((value) => Number.isInteger(value) && value > 0);
+      const due = project?.dueField;
+      const projectPart = project
+        ? `projectItems(first: 20) { nodes { id project { id } ${due ? "fieldValueByName(name: $due) { ... on ProjectV2ItemFieldDateValue { date } }" : ""} } }`
+        : "";
       for (let start = 0; start < unique.length; start += 50) {
         const chunk = unique.slice(start, start + 50);
         const fields = chunk
-          .map((value) => `i${value}: issueOrPullRequest(number: ${value}) { __typename ... on Issue { number state updatedAt } }`)
+          .map(
+            (value) =>
+              `i${value}: issueOrPullRequest(number: ${value}) { __typename ... on Issue { number state updatedAt assignees(first: 10) { nodes { login } } ${projectPart} } }`,
+          )
           .join("\n");
-        const data = await graphql(`query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { ${fields} } }`, {
-          owner: repo.owner,
-          name: repo.name,
-        });
+        const data = await graphql(
+          `query($owner: String!, $name: String!${due ? ", $due: String!" : ""}) { repository(owner: $owner, name: $name) { ${fields} } }`,
+          due ? { owner: repo.owner, name: repo.name, due } : { owner: repo.owner, name: repo.name },
+        );
         const repository = asRecord(data.repository);
         for (const value of chunk) {
           const node = asRecord(repository[`i${value}`]);
-          if (node.__typename === "Issue" && typeof node.number === "number") {
-            result.set(value, { number: node.number, closed: node.state === "CLOSED", updatedAt: typeof node.updatedAt === "string" ? node.updatedAt : "" });
+          if (node.__typename !== "Issue" || typeof node.number !== "number") {
+            continue;
           }
+          const issue: RemoteIssue = {
+            number: node.number,
+            closed: node.state === "CLOSED",
+            updatedAt: typeof node.updatedAt === "string" ? node.updatedAt : "",
+            assignees: loginsOf(asRecord(node.assignees).nodes),
+          };
+          if (project) {
+            const items = asRecord(node.projectItems).nodes;
+            const item = (Array.isArray(items) ? items : []).map(asRecord).find((entry) => asRecord(entry.project).id === project.id);
+            if (item && typeof item.id === "string") {
+              issue.itemId = item.id;
+              const date = asRecord(item.fieldValueByName).date;
+              issue.due = typeof date === "string" ? date.slice(0, 10) : undefined;
+            }
+          }
+          result.set(value, issue);
         }
       }
       return result;
@@ -466,13 +510,31 @@ export const createGitHubClient = (repo: GitHubRepo, token: string, transport: T
         .map(asRecord)
         .flatMap((item) =>
           item.pull_request === undefined && typeof item.number === "number"
-            ? [{ number: item.number, closed: item.state === "closed", updatedAt: typeof item.updated_at === "string" ? item.updated_at : "" }]
+            ? [
+                {
+                  number: item.number,
+                  closed: item.state === "closed",
+                  updatedAt: typeof item.updated_at === "string" ? item.updated_at : "",
+                  assignees: loginsOf(item.assignees),
+                },
+              ]
             : [],
         );
       return { notModified: false, etag: response.headers.etag, issues };
     },
     setIssueState: async (number, closed) => {
       await send("PATCH", rest(`/issues/${number}`), closed ? { state: "closed", state_reason: "completed" } : { state: "open", state_reason: "reopened" });
+    },
+    setAssignees: async (number, logins) => {
+      await send("PATCH", rest(`/issues/${number}`), { assignees: [...logins] });
+    },
+    clearDate: async (projectId, itemId, fieldId) => {
+      await graphql(
+        `mutation($project: ID!, $item: ID!, $field: ID!) {
+          clearProjectV2ItemFieldValue(input: { projectId: $project, itemId: $item, fieldId: $field }) { clientMutationId }
+        }`,
+        { project: projectId, item: itemId, field: fieldId },
+      );
     },
     setOption: (projectId, itemId, fieldId, optionId) => setField(projectId, itemId, fieldId, { singleSelectOptionId: optionId }),
     setDate: (projectId, itemId, fieldId, date) => setField(projectId, itemId, fieldId, { date }),
