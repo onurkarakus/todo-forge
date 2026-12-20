@@ -94,6 +94,14 @@ describe("github api", () => {
     assert.match(requests[0]?.url ?? "", /\/repos\/octo\/repo\/assignees\?per_page=100&page=1$/);
   });
 
+  it("links a sub-issue by the child's id", async () => {
+    const { requests, transport } = fake([ok({}, 201)]);
+    await createGitHubClient(repo, "t", transport, "ua").addSubIssue(7, 1234);
+    assert.equal(requests[0]?.method, "POST");
+    assert.equal(requests[0]?.url, "https://api.github.com/repos/octo/repo/issues/7/sub_issues");
+    assert.deepEqual(JSON.parse(requests[0]?.body ?? "{}"), { sub_issue_id: 1234 });
+  });
+
   it("turns error answers into typed errors, rate limits with a reset time", () => {
     const limited = errorFromResponse({
       status: 403,
