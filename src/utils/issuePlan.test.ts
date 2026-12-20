@@ -36,6 +36,11 @@ const fakeClient = (failAt?: { call: number; error: Error }): { client: GitHubCl
     listLabels: async () => [],
     listMilestones: async () => [],
     listAssignees: async () => [],
+    findProject: () => Promise.reject(new Error("not used")),
+    listProjects: async () => [],
+    addToProject: async () => "item",
+    setOption: async () => undefined,
+    setDate: async () => undefined,
   };
   return { client, calls };
 };

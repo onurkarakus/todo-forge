@@ -22,7 +22,19 @@ export interface HttpResponse {
 
 export type Transport = (request: HttpRequest) => Promise<HttpResponse>;
 
-export type GitHubErrorKind = "auth" | "forbidden" | "notFound" | "rateLimit" | "gone" | "validation" | "server" | "network";
+export type GitHubErrorKind =
+  | "auth"
+  /** The sign-in lacks a scope, such as `project`. */
+  | "scope"
+  | "forbidden"
+  | "notFound"
+  | "rateLimit"
+  | "gone"
+  | "validation"
+  /** GitHub's GraphQL API answered with an error of its own. */
+  | "graphql"
+  | "server"
+  | "network";
 
 export class GitHubApiError extends Error {
   public readonly kind: GitHubErrorKind;
@@ -69,6 +81,26 @@ export interface Milestone {
   open: boolean;
 }
 
+export interface ProjectOption {
+  id: string;
+  name: string;
+}
+
+/** A GitHub project (Projects v2) and the fields TodoForge can fill. */
+export interface ProjectInfo {
+  id: string;
+  title: string;
+  status?: { id: string; options: ProjectOption[] };
+  priority?: { id: string; options: ProjectOption[] };
+  /** A date field for the due date, such as "Due date", "Deadline" or "Target date". */
+  due?: { id: string; name: string };
+}
+
+export interface ProjectSummary {
+  number: number;
+  title: string;
+}
+
 export interface GitHubClient {
   createIssue(issue: NewIssue): Promise<CreatedIssue>;
   listLabels(): Promise<Label[]>;
@@ -78,12 +110,23 @@ export interface GitHubClient {
   listAssignees(): Promise<string[]>;
   /** Makes an issue a sub-issue of another; `childId` is the database id, not the number. */
   addSubIssue(parentNumber: number, childId: number): Promise<void>;
+  /** A user's or organization's project by its number, with its Status, Priority and due date fields. */
+  findProject(owner: string, number: number): Promise<ProjectInfo>;
+  /** Open projects of a user or organization, most recently updated first. */
+  listProjects(owner: string): Promise<ProjectSummary[]>;
+  /** Adds an issue (by node id) to a project and returns the project item id. */
+  addToProject(projectId: string, contentId: string): Promise<string>;
+  setOption(projectId: string, itemId: string, fieldId: string, optionId: string): Promise<void>;
+  setDate(projectId: string, itemId: string, fieldId: string, date: string): Promise<void>;
 }
 
 export const GITHUB_COM = "https://github.com";
 
 export const apiBase = (repo: GitHubRepo): string =>
   repo.base === GITHUB_COM ? "https://api.github.com" : `${repo.base}/api/v3`;
+
+export const graphqlUrl = (repo: GitHubRepo): string =>
+  repo.base === GITHUB_COM ? "https://api.github.com/graphql" : `${repo.base}/api/graphql`;
 
 const asRecord = (value: unknown): Record<string, unknown> =>
   typeof value === "object" && value !== null ? (value as Record<string, unknown>) : {};
@@ -152,6 +195,53 @@ export const errorFromResponse = (response: HttpResponse): GitHubApiError => {
 
 const encode = (value: string): string => encodeURIComponent(value);
 
+/** `octo-org/5` → owner and number; undefined for anything else. */
+export const parseProject = (value: string): { owner: string; number: number } | undefined => {
+  const found = /^([^/\s]+)\/(\d+)$/.exec(value.trim());
+  const number = Number(found?.[2]);
+  return found && number > 0 ? { owner: found[1] ?? "", number } : undefined;
+};
+
+const PROJECT_FIELDS = `
+  id title
+  fields(first: 50) {
+    nodes {
+      ... on ProjectV2SingleSelectField { id name options { id name } }
+      ... on ProjectV2Field { id name dataType }
+    }
+  }`;
+
+const DUE_FIELD = /due|deadline|target/i;
+
+/** The project's Status and Priority fields and a date field for the due date, if it has them. */
+export const projectInfoFrom = (node: unknown): ProjectInfo | undefined => {
+  const project = asRecord(node);
+  if (typeof project.id !== "string") {
+    return undefined;
+  }
+  const info: ProjectInfo = { id: project.id, title: typeof project.title === "string" ? project.title : "" };
+  const fields = asRecord(project.fields).nodes;
+  for (const field of (Array.isArray(fields) ? fields : []).map(asRecord)) {
+    if (typeof field.id !== "string" || typeof field.name !== "string") {
+      continue;
+    }
+    const options = Array.isArray(field.options)
+      ? field.options
+          .map(asRecord)
+          .flatMap((option) => (typeof option.id === "string" && typeof option.name === "string" ? [{ id: option.id, name: option.name }] : []))
+      : undefined;
+    const name = field.name.toLowerCase();
+    if (options && name === "status") {
+      info.status = { id: field.id, options };
+    } else if (options && name === "priority") {
+      info.priority = { id: field.id, options };
+    } else if (field.dataType === "DATE" && !info.due && DUE_FIELD.test(field.name)) {
+      info.due = { id: field.id, name: field.name };
+    }
+  }
+  return info;
+};
+
 /** Label, milestone and assignee lists are short; five pages of 100 is plenty and keeps a bad answer from looping. */
 const MAX_PAGES = 5;
 
@@ -181,6 +271,37 @@ export const createGitHubClient = (repo: GitHubRepo, token: string, transport: T
   };
 
   const rest = (path: string): string => `${apiBase(repo)}/repos/${encode(repo.owner)}/${encode(repo.name)}${path}`;
+
+  /** GraphQL errors come in a 200 answer; they become typed errors here. */
+  const graphql = async (query: string, variables: Record<string, unknown>): Promise<Record<string, unknown>> => {
+    const response = await send("POST", graphqlUrl(repo), { query, variables });
+    const body = asRecord(parseJson(response.body));
+    const errors = Array.isArray(body.errors) ? body.errors.map(asRecord) : [];
+    if (errors.length > 0) {
+      const message = errors.map((error) => (typeof error.message === "string" ? error.message : "")).filter(Boolean).join("; ");
+      const types = errors.map((error) => error.type);
+      if (types.includes("INSUFFICIENT_SCOPES")) {
+        throw new GitHubApiError("scope", message);
+      }
+      if (types.includes("NOT_FOUND")) {
+        throw new GitHubApiError("notFound", message);
+      }
+      if (types.includes("FORBIDDEN")) {
+        throw new GitHubApiError("forbidden", message);
+      }
+      throw new GitHubApiError("graphql", message || "GitHub answered with a GraphQL error.");
+    }
+    return asRecord(body.data);
+  };
+
+  const setField = async (projectId: string, itemId: string, fieldId: string, value: Record<string, string>): Promise<void> => {
+    await graphql(
+      `mutation($project: ID!, $item: ID!, $field: ID!, $value: ProjectV2FieldValue!) {
+        updateProjectV2ItemFieldValue(input: { projectId: $project, itemId: $item, fieldId: $field, value: $value }) { clientMutationId }
+      }`,
+      { project: projectId, item: itemId, field: fieldId, value },
+    );
+  };
 
   /** Every page of a list, up to MAX_PAGES. */
   const listAll = async (path: string): Promise<Record<string, unknown>[]> => {
@@ -241,6 +362,54 @@ export const createGitHubClient = (repo: GitHubRepo, token: string, transport: T
     addSubIssue: async (parentNumber, childId) => {
       await send("POST", rest(`/issues/${parentNumber}/sub_issues`), { sub_issue_id: childId });
     },
+    findProject: async (owner, number) => {
+      const data = await graphql(
+        `query($login: String!, $number: Int!) {
+          repositoryOwner(login: $login) {
+            ... on ProjectV2Owner { projectV2(number: $number) { ${PROJECT_FIELDS} } }
+          }
+        }`,
+        { login: owner, number },
+      );
+      const info = projectInfoFrom(asRecord(data.repositoryOwner).projectV2);
+      if (!info) {
+        throw new GitHubApiError("notFound", `Project ${owner}/${number} was not found.`);
+      }
+      return info;
+    },
+    listProjects: async (owner) => {
+      const data = await graphql(
+        `query($login: String!) {
+          repositoryOwner(login: $login) {
+            ... on ProjectV2Owner {
+              projectsV2(first: 50, orderBy: { field: UPDATED_AT, direction: DESC }) { nodes { number title closed } }
+            }
+          }
+        }`,
+        { login: owner },
+      );
+      const nodes = asRecord(asRecord(data.repositoryOwner).projectsV2).nodes;
+      return (Array.isArray(nodes) ? nodes : [])
+        .map(asRecord)
+        .flatMap((node) =>
+          node.closed !== true && typeof node.number === "number" && typeof node.title === "string" ? [{ number: node.number, title: node.title }] : [],
+        );
+    },
+    addToProject: async (projectId, contentId) => {
+      const data = await graphql(
+        `mutation($project: ID!, $content: ID!) {
+          addProjectV2ItemById(input: { projectId: $project, contentId: $content }) { item { id } }
+        }`,
+        { project: projectId, content: contentId },
+      );
+      const id = asRecord(asRecord(data.addProjectV2ItemById).item).id;
+      if (typeof id !== "string") {
+        throw new GitHubApiError("graphql", "GitHub did not add the issue to the project.");
+      }
+      return id;
+    },
+    setOption: (projectId, itemId, fieldId, optionId) => setField(projectId, itemId, fieldId, { singleSelectOptionId: optionId }),
+    setDate: (projectId, itemId, fieldId, date) => setField(projectId, itemId, fieldId, { date }),
   };
 };
 
