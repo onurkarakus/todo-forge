@@ -2,14 +2,15 @@ import * as vscode from "vscode";
 
 import type { IssueDrafts } from "./githubDraft";
 import { linkIssue, offerTicketUrl } from "./githubLink";
-import { clientFor, describeError, isAuthError, repoLabelNames } from "./githubSession";
+import { clientFor, describeError, isAuthError, repoLabelNames, type SignInOptions } from "./githubSession";
+import { configuredProject, createOne, resolveProject } from "./githubProject";
 import { createWithSubIssues } from "./githubSubIssues";
 
 import { logError, logInfo } from "../logger";
 import type { TodoMatch } from "../types";
 import { issueBody, issueTitle, repoLabel, sameRepo, type GitHubRepo, type IssueItem } from "../utils/github";
 import { quickLabels, type CreatedIssue, type GitHubClient } from "../utils/githubApi";
-import { MAX_SUB_ISSUES, parentBody } from "../utils/issuePlan";
+import { latestDue, MAX_SUB_ISSUES, parentBody } from "../utils/issuePlan";
 
 /**
  * **Create GitHub Issue…** in `api` mode: one title box, Enter creates the
@@ -105,14 +106,20 @@ const labelsFor = async (client: GitHubClient, request: ApiIssueRequest): Promis
   return quickLabels(configuredLabels(first), sharedLabels(request.matches), tag, existing);
 };
 
-const create = (client: GitHubClient, request: ApiIssueRequest, title: string): Thenable<CreatedIssue> =>
+const create = (client: GitHubClient, request: ApiIssueRequest, title: string, projectValue: string): Thenable<CreatedIssue> =>
   vscode.window.withProgress(
     { location: vscode.ProgressLocation.Notification, title: vscode.l10n.t("GitHub: {0}", repoLabel(request.repo)) },
     async (progress) => {
       progress.report({ message: vscode.l10n.t("Creating the issue…") });
+      const project = await resolveProject(client, request.repo, projectValue);
       const labels = await labelsFor(client, request);
       const { body } = issueBody(request.repo, request.items);
-      const created = await client.createIssue({ title, body, labels });
+      const meta = request.matches[0]?.meta;
+      const created = await createOne(client, { title, body, labels }, project, {
+        status: meta?.status,
+        priority: meta?.priority,
+        due: meta?.due,
+      });
       logInfo(`Created issue #${created.number} in ${repoLabel(request.repo)}`);
       return created;
     },
@@ -127,8 +134,9 @@ export const createSignedIn = async (
   repo: GitHubRepo,
   make: (client: GitHubClient) => Thenable<CreatedIssue>,
   fallback?: () => Promise<void>,
+  options: SignInOptions = {},
 ): Promise<CreatedIssue | undefined> => {
-  let client = await clientFor(repo);
+  let client = await clientFor(repo, options);
   if (!client) {
     void vscode.window.showInformationMessage(vscode.l10n.t("GitHub sign-in was cancelled. No issue was created."));
     return undefined;
@@ -142,7 +150,7 @@ export const createSignedIn = async (
       }
       const again = vscode.l10n.t("Sign In Again");
       const choice = await vscode.window.showWarningMessage(describeError(error, repo), again);
-      client = choice === again ? await clientFor(repo, true) : undefined;
+      client = choice === again ? await clientFor(repo, { ...options, fresh: true }) : undefined;
       if (!client) {
         return undefined;
       }
@@ -215,6 +223,7 @@ export const createWithApi = async (request: ApiIssueRequest, drafts: IssueDraft
     return;
   }
   const first = request.matches[0];
+  const projectValue = configuredProject(first?.workspaceFolder ? vscode.Uri.file(first.workspaceFolder) : undefined);
   if (request.matches.length > 1 && first) {
     await createWithSubIssues({
       request,
@@ -226,12 +235,19 @@ export const createWithApi = async (request: ApiIssueRequest, drafts: IssueDraft
         assignees: [],
       },
       children: request.items.map((item, index) => ({ key: index + 1, title: issueTitle(item) })),
+      project: projectValue || undefined,
+      due: latestDue(request.matches.map((match) => match.meta?.due)),
       progress: { children: new Map() },
       fromDraft: false,
     });
     return;
   }
-  const created = await createSignedIn(request.repo, (client) => create(client, request, answer.title), request.openBrowser);
+  const created = await createSignedIn(
+    request.repo,
+    (client) => create(client, request, answer.title, projectValue),
+    request.openBrowser,
+    { project: !!projectValue },
+  );
   if (created) {
     await announceIssue(request, request.repo, created);
   }

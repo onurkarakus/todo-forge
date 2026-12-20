@@ -44,6 +44,13 @@ export interface PlanResult extends PlanProgress {
   error?: unknown;
 }
 
+export interface PlanHooks {
+  /** Before each child, and once more at the end with `done === total`. */
+  onStep?: (done: number, total: number) => void;
+  /** After an issue is made: `key` is undefined for the parent. Used to add it to a project. */
+  onCreated?: (issue: CreatedIssue, key: string | undefined) => Promise<void>;
+}
+
 export const partOf = (body: string, parent: number): string => `${body.trimEnd()}\n\nPart of #${parent}`;
 
 /**
@@ -55,13 +62,15 @@ export const runPlan = async (
   client: GitHubClient,
   plan: IssuePlan,
   progress: PlanProgress,
-  onStep: (done: number, total: number) => void = () => undefined,
+  hooks: PlanHooks = {},
 ): Promise<PlanResult> => {
+  const onStep = hooks.onStep ?? (() => undefined);
   const result: PlanResult = { parent: progress.parent, children: progress.children, unlinked: [] };
   try {
     if (!result.parent) {
       result.parent = await client.createIssue({ ...plan.parent, milestone: plan.milestone });
       progress.parent = result.parent;
+      await hooks.onCreated?.(result.parent, undefined);
     }
     const parent = result.parent;
     const total = plan.children.length;
@@ -78,6 +87,7 @@ export const runPlan = async (
         milestone: plan.milestone,
       });
       result.children.set(child.key, created);
+      await hooks.onCreated?.(created, child.key);
       if (result.linkRefused !== undefined) {
         result.unlinked.push(child.key);
         continue;
@@ -141,3 +151,7 @@ export const parentBody = (items: readonly IssueItem[]): string => {
   const lead = folder ? `${items.length} TODOs in \`${folder}\`, one sub-issue each.` : `${items.length} TODOs, one sub-issue each.`;
   return [lead, "", ...[...files.entries()].map(([file, count]) => `- \`${file}\`${count > 1 ? ` (${count})` : ""}`)].join("\n");
 };
+
+/** The latest of the TODOs' due dates, for a parent issue. */
+export const latestDue = (dues: readonly (string | undefined)[]): string | undefined =>
+  dues.filter((due): due is string => !!due).sort().at(-1);

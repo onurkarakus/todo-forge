@@ -8,10 +8,13 @@ import {
   createGitHubClient,
   GITHUB_COM,
   GitHubApiError,
+  parseProject,
   type GitHubClient,
   type HttpResponse,
   type Label,
   type Milestone,
+  type ProjectInfo,
+  type ProjectSummary,
   type Transport,
 } from "../utils/githubApi";
 
@@ -108,12 +111,21 @@ const enterpriseReady = async (repo: GitHubRepo): Promise<boolean> => {
   return false;
 };
 
+export interface SignInOptions {
+  /** Ask for a new sign-in, after GitHub refused the old one or it lacked a scope. */
+  fresh?: boolean;
+  /** Also ask for the `project` scope, needed to add issues to a GitHub project. */
+  project?: boolean;
+}
+
+const scopesFor = (options: SignInOptions): string[] => (options.project ? ["repo", "project"] : ["repo"]);
+
 /**
- * A client signed in with VS Code's GitHub account (scope `repo`), or
- * undefined when the user does not sign in. `fresh` asks for a new sign-in
- * after GitHub refused the old one.
+ * A client signed in with VS Code's GitHub account (scope `repo`, and
+ * `project` only when a project is used), or undefined when the user does
+ * not sign in.
  */
-export const clientFor = async (repo: GitHubRepo, fresh = false): Promise<GitHubClient | undefined> => {
+export const clientFor = async (repo: GitHubRepo, options: SignInOptions = {}): Promise<GitHubClient | undefined> => {
   if (!(await enterpriseReady(repo))) {
     return undefined;
   }
@@ -123,11 +135,11 @@ export const clientFor = async (repo: GitHubRepo, fresh = false): Promise<GitHub
   }
   let session: vscode.AuthenticationSession | undefined;
   try {
-    session = fresh
-      ? await vscode.authentication.getSession(providerFor(repo), ["repo"], {
+    session = options.fresh
+      ? await vscode.authentication.getSession(providerFor(repo), scopesFor(options), {
           forceNewSession: { detail: vscode.l10n.t("GitHub did not accept the last sign-in. Sign in again to create the issue.") },
         })
-      : await vscode.authentication.getSession(providerFor(repo), ["repo"], { createIfNone: true });
+      : await vscode.authentication.getSession(providerFor(repo), scopesFor(options), { createIfNone: true });
   } catch (error) {
     logError("GitHub sign-in did not finish", error);
     return undefined;
@@ -137,9 +149,9 @@ export const clientFor = async (repo: GitHubRepo, fresh = false): Promise<GitHub
 
 /**
  * A client only when VS Code already has a GitHub sign-in with the `repo`
- * scope; never asks. Used for suggestions while typing.
+ * scope (and `project` when asked); never asks. Used for suggestions while typing.
  */
-export const quietClientFor = async (repo: GitHubRepo): Promise<GitHubClient | undefined> => {
+export const quietClientFor = async (repo: GitHubRepo, project = false): Promise<GitHubClient | undefined> => {
   if (repo.base !== GITHUB_COM && enterpriseHost() !== new URL(repo.base).host.toLowerCase()) {
     return undefined;
   }
@@ -148,7 +160,7 @@ export const quietClientFor = async (repo: GitHubRepo): Promise<GitHubClient | u
     return createGitHubClient(repo, testToken, send, userAgent());
   }
   try {
-    const session = await vscode.authentication.getSession(providerFor(repo), ["repo"], { silent: true });
+    const session = await vscode.authentication.getSession(providerFor(repo), scopesFor({ project }), { silent: true });
     return session ? createGitHubClient(repo, session.accessToken, send, userAgent()) : undefined;
   } catch (error) {
     logError("Checking the GitHub sign-in failed", error);
@@ -167,6 +179,8 @@ export const describeError = (error: unknown, repo: GitHubRepo): string => {
   switch (error.kind) {
     case "auth":
       return vscode.l10n.t("GitHub did not accept your sign-in for {0}. Sign in again.", label);
+    case "scope":
+      return vscode.l10n.t("Your GitHub sign-in does not allow access to projects. Sign in again and allow it.");
     case "forbidden":
       return vscode.l10n.t(
         "GitHub refused the request for {0}: {1}. If the organization uses single sign-on, authorize your sign-in for it on GitHub.",
@@ -183,6 +197,8 @@ export const describeError = (error: unknown, repo: GitHubRepo): string => {
       return vscode.l10n.t("Issues are turned off in {0}.", label);
     case "validation":
       return vscode.l10n.t("GitHub did not accept the issue: {0}", error.message);
+    case "graphql":
+      return vscode.l10n.t("GitHub answered with an error: {0}", error.message);
     case "network":
       return vscode.l10n.t("Could not reach GitHub: {0}", error.message);
     default:
@@ -190,7 +206,8 @@ export const describeError = (error: unknown, repo: GitHubRepo): string => {
   }
 };
 
-export const isAuthError = (error: unknown): boolean => error instanceof GitHubApiError && error.kind === "auth";
+/** A refused sign-in, or one without the `project` scope: both are fixed by signing in again. */
+export const isAuthError = (error: unknown): boolean => error instanceof GitHubApiError && (error.kind === "auth" || error.kind === "scope");
 
 /** Labels, milestones and assignees rarely change, so they are kept for five minutes per window. */
 const listCache = new Map<string, { at: number; value: Promise<unknown> }>();
@@ -219,3 +236,15 @@ export const repoMilestones = (client: GitHubClient, repo: GitHubRepo): Promise<
 
 export const repoAssignees = (client: GitHubClient, repo: GitHubRepo): Promise<string[]> =>
   cached(repo, "assignees", () => client.listAssignees());
+
+/** A project's fields, by `owner/number`, kept like the lists above. */
+export const projectFor = (client: GitHubClient, repo: GitHubRepo, value: string): Promise<ProjectInfo> => {
+  const parsed = parseProject(value);
+  if (!parsed) {
+    return Promise.reject(new GitHubApiError("validation", vscode.l10n.t("Projects should be owner/number, for example octo-org/1.")));
+  }
+  return cached(repo, `project ${parsed.owner}/${parsed.number}`, () => client.findProject(parsed.owner, parsed.number));
+};
+
+export const ownerProjects = (client: GitHubClient, repo: GitHubRepo): Promise<ProjectSummary[]> =>
+  cached(repo, "projects", () => client.listProjects(repo.owner));
