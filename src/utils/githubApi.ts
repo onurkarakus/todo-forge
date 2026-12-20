@@ -76,6 +76,8 @@ export interface GitHubClient {
   listMilestones(): Promise<Milestone[]>;
   /** Logins that can be assigned to issues in the repository. */
   listAssignees(): Promise<string[]>;
+  /** Makes an issue a sub-issue of another; `childId` is the database id, not the number. */
+  addSubIssue(parentNumber: number, childId: number): Promise<void>;
 }
 
 export const GITHUB_COM = "https://github.com";
@@ -236,6 +238,9 @@ export const createGitHubClient = (repo: GitHubRepo, token: string, transport: T
         .map((item) => ({ number: item.number as number, title: item.title as string, open: item.state !== "closed" })),
     listAssignees: async () =>
       (await listAll("/assignees")).flatMap((item) => (typeof item.login === "string" ? [item.login] : [])),
+    addSubIssue: async (parentNumber, childId) => {
+      await send("POST", rest(`/issues/${parentNumber}/sub_issues`), { sub_issue_id: childId });
+    },
   };
 };
 

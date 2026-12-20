@@ -6,28 +6,30 @@ import * as vscode from "vscode";
 
 import { announceIssue, configuredLabels, createSignedIn, sharedLabels, type ApiIssueRequest } from "./githubCreate";
 import { registerDraftSuggestions } from "./githubDraftSuggest";
+import { createWithSubIssues, resolveMilestone } from "./githubSubIssues";
 import { documentOf } from "./notebooks";
 
 import { logError, logInfo } from "../logger";
 import type { TodoMatch } from "../types";
-import { issueBody, repoLabel, singleIssueBody, type GitHubRepo, type IssueItem } from "../utils/github";
-import { GITHUB_COM, GitHubApiError, type CreatedIssue, type GitHubClient } from "../utils/githubApi";
+import { issueTitle, repoLabel, sameRepo, singleIssueBody, type GitHubRepo, type IssueItem } from "../utils/github";
+import { GITHUB_COM, type CreatedIssue, type GitHubClient } from "../utils/githubApi";
 import {
   codeContext,
   DRAFT_FIELDS,
   fieldAt,
   formatDraft,
   looksLikeLogin,
-  milestoneNumber,
   parseDraft,
   type DraftFields,
 } from "../utils/issueDraft";
+import { parentBody, type PlanProgress } from "../utils/issuePlan";
 
 /**
  * The `NewIssue.md` draft behind the pencil button of **Create GitHub
  * Issue…** in `api` mode. It is a temporary file: faint hints on empty
  * fields, suggestions from GitHub (see githubDraftSuggest.ts), **Create
- * Issue** in the title bar, a CodeLens and Ctrl/Cmd+Enter.
+ * Issue** in the title bar, a CodeLens and Ctrl/Cmd+Enter. For several TODOs
+ * it ends with a checklist of sub-issues.
  * Closing the tab cancels; creating the issue deletes it.
  */
 
@@ -37,9 +39,14 @@ export interface IssueDrafts {
 
 interface DraftState {
   request: ApiIssueRequest;
+  /** Several TODOs: a parent issue with sub-issues. */
+  multi: boolean;
   dir: string;
   uri: vscode.Uri;
   busy: boolean;
+  /** Issues made by an earlier try that stopped halfway, and where they are. */
+  progress: PlanProgress;
+  progressRepo?: GitHubRepo;
 }
 
 export const DRAFT_FILE = "NewIssue.md";
@@ -95,7 +102,13 @@ const initialFields = async (request: ApiIssueRequest, title: string): Promise<D
       assignees: [],
       labels: mergeLabels(configured, sharedLabels(request.matches)),
       milestone: "",
-      body: issueBody(request.repo, request.items).body,
+      body: parentBody(request.items),
+      subIssues: request.items.map((item, index) => ({
+        key: index + 1,
+        included: true,
+        title: issueTitle(item),
+        location: item.cell !== undefined ? `${item.path} cell ${item.cell}` : `${item.path}:${item.line ?? ""}`,
+      })),
     };
   }
   const owner = first.meta?.owner;
@@ -115,9 +128,6 @@ const hintDecoration = vscode.window.createTextEditorDecorationType({
 
 /** Field lines sit right under the title; no need to look further down. */
 const FIELD_SCAN_LINES = 12;
-
-const missingMilestone = (title: string, repo: GitHubRepo): GitHubApiError =>
-  new GitHubApiError("validation", vscode.l10n.t("{0} has no milestone named \"{1}\".", repoLabel(repo), title), 422);
 
 export const createIssueDrafts = (): IssueDrafts & vscode.Disposable => {
   const drafts = new Map<string, DraftState>();
@@ -176,7 +186,7 @@ export const createIssueDrafts = (): IssueDrafts & vscode.Disposable => {
     const file = path.join(dir, DRAFT_FILE);
     await fs.promises.writeFile(file, formatDraft(await initialFields(request, title)), "utf8");
     const uri = vscode.Uri.file(file);
-    drafts.set(uri.toString(), { request, dir, uri, busy: false });
+    drafts.set(uri.toString(), { request, multi: request.matches.length > 1, dir, uri, busy: false, progress: { children: new Map() } });
     const document = await vscode.workspace.openTextDocument(uri);
     const editor = await vscode.window.showTextDocument(document, { preview: false });
     const end = document.lineAt(0).range.end;
@@ -186,14 +196,18 @@ export const createIssueDrafts = (): IssueDrafts & vscode.Disposable => {
     lensEmitter.fire();
   };
 
-  const issueFrom = async (client: GitHubClient, repo: GitHubRepo, fields: DraftFields): Promise<CreatedIssue> => {
-    let milestone: number | undefined;
-    if (fields.milestone) {
-      milestone = milestoneNumber(await client.listMilestones(), fields.milestone);
-      if (milestone === undefined) {
-        throw missingMilestone(fields.milestone, repo);
-      }
+  /** Closes and deletes a draft whose issues exist. */
+  const finish = async (state: DraftState, document: vscode.TextDocument): Promise<void> => {
+    // Saved first so closing the tab does not ask about unsaved changes.
+    if (document.isDirty) {
+      await document.save();
     }
+    await closeTabs(state.uri);
+    remove(state);
+  };
+
+  const issueFrom = async (client: GitHubClient, repo: GitHubRepo, fields: DraftFields): Promise<CreatedIssue> => {
+    const milestone = await resolveMilestone(client, repo, fields.milestone);
     const created = await client.createIssue({
       title: fields.title,
       body: fields.body,
@@ -218,13 +232,38 @@ export const createIssueDrafts = (): IssueDrafts & vscode.Disposable => {
       return;
     }
     const document = await vscode.workspace.openTextDocument(uri);
-    const { fields, repo, errors } = parseDraft(document.getText());
+    const { fields, repo, errors } = parseDraft(document.getText(), state.multi);
     if (errors.length > 0 || !repo) {
       void vscode.window.showErrorMessage(errors.join(" "));
       return;
     }
+    const madeIn = state.progressRepo;
+    if (state.progress.parent && madeIn && !sameRepo(madeIn, repo)) {
+      void vscode.window.showErrorMessage(
+        vscode.l10n.t("#{0} is already in {1}. Set Repository back to it to create the rest.", state.progress.parent.number, repoLabel(madeIn)),
+      );
+      return;
+    }
     state.busy = true;
     try {
+      if (state.multi) {
+        state.progressRepo = repo;
+        const done = await createWithSubIssues({
+          request: state.request,
+          repo,
+          parent: { title: fields.title, body: fields.body, labels: fields.labels, assignees: fields.assignees },
+          children: (fields.subIssues ?? []).filter((item) => item.included).map((item) => ({ key: item.key, title: item.title })),
+          milestone: fields.milestone,
+          progress: state.progress,
+          fromDraft: true,
+        });
+        if (done) {
+          await finish(state, document);
+        } else if (tabsOf(uri).length === 0) {
+          remove(state);
+        }
+        return;
+      }
       const created = await createSignedIn(repo, (client) =>
         vscode.window.withProgress(
           { location: vscode.ProgressLocation.Notification, title: vscode.l10n.t("GitHub: {0}", repoLabel(repo)) },
@@ -241,12 +280,7 @@ export const createIssueDrafts = (): IssueDrafts & vscode.Disposable => {
         }
         return;
       }
-      // Saved first so closing the tab does not ask about unsaved changes.
-      if (document.isDirty) {
-        await document.save();
-      }
-      await closeTabs(uri);
-      remove(state);
+      await finish(state, document);
       await announceIssue(state.request, repo, created);
     } finally {
       state.busy = false;
@@ -279,12 +313,18 @@ export const createIssueDrafts = (): IssueDrafts & vscode.Disposable => {
     vscode.languages.registerCodeLensProvider(selector, {
       onDidChangeCodeLenses: lensEmitter.event,
       provideCodeLenses: (document) => {
-        if (!stateOf(document.uri)) {
+        const state = stateOf(document.uri);
+        if (!state) {
           return [];
         }
-        const repo = parseDraft(document.getText()).repo;
+        const { repo, fields } = parseDraft(document.getText(), state.multi);
+        const count = fields.subIssues?.filter((item) => item.included).length ?? 0;
         const range = new vscode.Range(0, 0, 0, 0);
-        const title = repo ? vscode.l10n.t("$(github) Create Issue in {0}", repoLabel(repo)) : vscode.l10n.t("$(github) Create Issue");
+        const title = !repo
+          ? vscode.l10n.t("$(github) Create Issue")
+          : state.multi
+            ? vscode.l10n.t("$(github) Create Issue with {0} sub-issues in {1}", count, repoLabel(repo))
+            : vscode.l10n.t("$(github) Create Issue in {0}", repoLabel(repo));
         return [
           new vscode.CodeLens(range, { title, command: "todoforge.github.createFromDraft", arguments: [document.uri] }),
           new vscode.CodeLens(range, { title: vscode.l10n.t("Cancel"), command: "todoforge.github.cancelDraft", arguments: [document.uri] }),
@@ -304,10 +344,8 @@ export const createIssueDrafts = (): IssueDrafts & vscode.Disposable => {
           updateHints(editor);
         }
       }
-      // The CodeLens names the repository from the Repository line.
-      if (event.contentChanges.some((change) => change.range.start.line < FIELD_SCAN_LINES)) {
-        lensEmitter.fire();
-      }
+      // The CodeLens names the repository and counts the ticked sub-issues.
+      lensEmitter.fire();
     }),
     // Closing the last tab of a draft cancels it.
     vscode.window.tabGroups.onDidChangeTabs((event) => {

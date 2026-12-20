@@ -1,6 +1,6 @@
 /**
- * The `NewIssue.md` draft: a title line, field lines and the description.
- * Pure: formatting and parsing only.
+ * The `NewIssue.md` draft: a title line, field lines, the description and,
+ * for several TODOs, a sub-issue checklist. Pure: formatting and parsing only.
  *
  * ```
  * Cache the lookup
@@ -11,10 +11,22 @@
  * Milestone: v1.7
  *
  * Description…
+ *
+ * ## Sub-issues
+ * - [x] First TODO <!-- todo:1 src/a.ts:3 -->
  * ```
  */
 
 import { MAX_ISSUE_BODY_LENGTH, parseRepositorySetting, type GitHubRepo } from "./github";
+
+export interface DraftSubIssue {
+  /** Place of the TODO in the selection, from 1. */
+  key: number;
+  included: boolean;
+  title: string;
+  /** Where the TODO is, kept in the hidden marker only. */
+  location?: string;
+}
 
 export interface DraftFields {
   title: string;
@@ -23,6 +35,7 @@ export interface DraftFields {
   labels: readonly string[];
   milestone: string;
   body: string;
+  subIssues?: readonly DraftSubIssue[];
 }
 
 export interface ParsedDraft {
@@ -50,6 +63,12 @@ export const PICKABLE: readonly DraftField[] = ["assignees", "labels", "mileston
 
 /** Fields that take several comma-separated values. */
 export const isListField = (key: DraftField): boolean => key === "assignees" || key === "labels";
+
+export const SUB_ISSUES_HEADING = "## Sub-issues";
+
+const SUB_ISSUES_NOTE = "<!-- TodoForge: one sub-issue per ticked TODO. Untick a TODO to leave it out; edit its text to change the title. -->";
+
+const SUB_ISSUE_LINE = /^\s*[-*]\s+\[([ xX])\]\s*(.*?)\s*<!--\s*todo:(\d+)(?:\s+([^>]*?))?\s*-->\s*$/;
 
 const FIELD_LINE = /^(repository|assignees|labels|milestone)\s*:[ \t]*(.*)$/i;
 
@@ -84,14 +103,44 @@ export const formatDraft = (fields: DraftFields): string => {
   for (const field of DRAFT_FIELDS) {
     lines.push(`${field.name}: ${fieldValue(fields, field.key)}`);
   }
-  lines.push("", fields.body.trim(), "", DRAFT_NOTE, "");
+  lines.push("", fields.body.trim());
+  if (fields.subIssues && fields.subIssues.length > 0) {
+    lines.push("", SUB_ISSUES_HEADING, SUB_ISSUES_NOTE);
+    for (const item of fields.subIssues) {
+      const where = item.location ? ` ${item.location.replace(/-->|\r?\n/g, " ").trim()}` : "";
+      lines.push(`- [${item.included ? "x" : " "}] ${item.title.replace(/\r?\n/g, " ")} <!-- todo:${item.key}${where} -->`);
+    }
+  }
+  lines.push("", DRAFT_NOTE, "");
   return lines.join("\n");
 };
 
 /** Removes TodoForge's own note; other HTML comments stay in the description. */
 const stripNote = (text: string): string => text.replace(/<!--\s*TodoForge:[\s\S]*?-->/g, "");
 
-export const parseDraft = (text: string): ParsedDraft => {
+/** The ticked and unticked TODOs under `## Sub-issues`, and the lines above the heading. */
+const readSubIssues = (lines: readonly string[]): { subIssues: DraftSubIssue[]; rest: string[] } => {
+  const heading = lines.map((line) => line.trim().toLowerCase()).lastIndexOf(SUB_ISSUES_HEADING.toLowerCase());
+  if (heading < 0) {
+    return { subIssues: [], rest: [...lines] };
+  }
+  const subIssues: DraftSubIssue[] = [];
+  for (const line of lines.slice(heading + 1)) {
+    const item = SUB_ISSUE_LINE.exec(line);
+    if (item) {
+      subIssues.push({
+        key: Number(item[3]),
+        included: (item[1] ?? " ").toLowerCase() === "x",
+        title: (item[2] ?? "").trim(),
+        location: item[4]?.trim() || undefined,
+      });
+    }
+  }
+  return { subIssues, rest: lines.slice(0, heading) };
+};
+
+/** `expectSubIssues` for a draft made from several TODOs: it needs at least one ticked. */
+export const parseDraft = (text: string, expectSubIssues = false): ParsedDraft => {
   const lines = stripNote(text.replace(/\r\n/g, "\n")).split("\n");
   let index = 0;
   while (index < lines.length && (lines[index] ?? "").trim() === "") {
@@ -122,9 +171,23 @@ export const parseDraft = (text: string): ParsedDraft => {
       fields[key] = value;
     }
   }
-  fields.body = lines.slice(index).join("\n").trim();
-
+  let bodyLines = lines.slice(index);
   const errors: string[] = [];
+  if (expectSubIssues) {
+    const { subIssues, rest } = readSubIssues(bodyLines);
+    bodyLines = rest;
+    fields.subIssues = subIssues;
+    if (!subIssues.some((item) => item.included)) {
+      errors.push("Tick at least one TODO under ## Sub-issues.");
+    }
+    for (const item of subIssues) {
+      if (item.included && !item.title) {
+        errors.push(`Sub-issue ${item.key} has no title.`);
+      }
+    }
+  }
+  fields.body = bodyLines.join("\n").trim();
+
   if (!fields.title) {
     errors.push("Write the issue title on the first line.");
   }

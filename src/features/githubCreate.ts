@@ -3,15 +3,18 @@ import * as vscode from "vscode";
 import type { IssueDrafts } from "./githubDraft";
 import { linkIssue, offerTicketUrl } from "./githubLink";
 import { clientFor, describeError, isAuthError, repoLabelNames } from "./githubSession";
+import { createWithSubIssues } from "./githubSubIssues";
 
 import { logError, logInfo } from "../logger";
 import type { TodoMatch } from "../types";
-import { issueBody, repoLabel, sameRepo, type GitHubRepo, type IssueItem } from "../utils/github";
+import { issueBody, issueTitle, repoLabel, sameRepo, type GitHubRepo, type IssueItem } from "../utils/github";
 import { quickLabels, type CreatedIssue, type GitHubClient } from "../utils/githubApi";
+import { MAX_SUB_ISSUES, parentBody } from "../utils/issuePlan";
 
 /**
  * **Create GitHub Issue…** in `api` mode: one title box, Enter creates the
  * issue with VS Code's GitHub sign-in and writes `#number` into the TODO.
+ * Several TODOs become a parent issue with one sub-issue each.
  * The pencil button opens the `NewIssue.md` draft for more fields, the globe
  * button the browser form. Requests start only from the user's action.
  */
@@ -184,6 +187,21 @@ export const announceIssue = async (request: ApiIssueRequest, repo: GitHubRepo, 
 
 /** Entry point for `api` mode. */
 export const createWithApi = async (request: ApiIssueRequest, drafts: IssueDrafts): Promise<void> => {
+  if (request.matches.length > MAX_SUB_ISSUES) {
+    const browser = vscode.l10n.t("Use Browser Form");
+    const choice = await vscode.window.showWarningMessage(
+      vscode.l10n.t(
+        "{0} TODOs are selected. Pick at most {1} to make one sub-issue each, or use the browser form for one issue with a checklist.",
+        request.matches.length,
+        MAX_SUB_ISSUES,
+      ),
+      browser,
+    );
+    if (choice === browser) {
+      await request.openBrowser();
+    }
+    return;
+  }
   const answer = await askTitle(request.repo, request.title, request.matches.length);
   if (!answer) {
     return;
@@ -194,6 +212,23 @@ export const createWithApi = async (request: ApiIssueRequest, drafts: IssueDraft
   }
   if (answer.action === "draft") {
     await drafts.open(request, answer.title || request.title);
+    return;
+  }
+  const first = request.matches[0];
+  if (request.matches.length > 1 && first) {
+    await createWithSubIssues({
+      request,
+      repo: request.repo,
+      parent: {
+        title: answer.title,
+        body: parentBody(request.items),
+        labels: quickLabels(configuredLabels(first), sharedLabels(request.matches), "", []),
+        assignees: [],
+      },
+      children: request.items.map((item, index) => ({ key: index + 1, title: issueTitle(item) })),
+      progress: { children: new Map() },
+      fromDraft: false,
+    });
     return;
   }
   const created = await createSignedIn(request.repo, (client) => create(client, request, answer.title), request.openBrowser);

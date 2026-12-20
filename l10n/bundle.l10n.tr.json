@@ -239,5 +239,14 @@
   "Set the Repository line first, for example owner/name.": "Önce Repository satırını doldurun, örneğin sahip/ad.",
   "Loading from GitHub…": "GitHub'dan yükleniyor…",
   "Sign In to GitHub for Suggestions…": "Öneriler İçin GitHub'a Giriş Yap…",
-  "{0} has no {1} to pick from.": "{0} içinde seçilecek {1} yok."
+  "{0} has no {1} to pick from.": "{0} içinde seçilecek {1} yok.",
+  "Creating sub-issue {0} of {1}…": "Sub-issue {0}/{1} oluşturuluyor…",
+  "$(github) Create Issue with {0} sub-issues in {1}": "$(github) {1} içinde {0} sub-issue ile Issue Oluştur",
+  "GitHub did not link the sub-issues ({0}). Each of them says \"Part of #{1}\" instead.": "GitHub sub-issue'ları bağlamadı ({0}). Bunun yerine her birinde \"Part of #{1}\" yazıyor.",
+  "Created #{0} and {1} of {2} sub-issues, then stopped: {3} Select Create Issue again for the rest.": "#{0} ve {2} sub-issue'dan {1} tanesi oluşturuldu, sonra durdu: {3} Kalanlar için Create Issue'yu yeniden seçin.",
+  "Created #{0} and {1} of {2} sub-issues, then stopped: {3}": "#{0} ve {2} sub-issue'dan {1} tanesi oluşturuldu, sonra durdu: {3}",
+  "Created #{0} with {1} sub-issues in {2}. {3} TODOs now carry their issue number.": "{2} içinde #{0} ve {1} sub-issue oluşturuldu. {3} TODO artık kendi issue numarasını taşıyor.",
+  "Created #{0} with {1} sub-issues in {2}.": "{2} içinde #{0} ve {1} sub-issue oluşturuldu.",
+  "#{0} is already in {1}. Set Repository back to it to create the rest.": "#{0} zaten {1} içinde. Kalanları oluşturmak için Repository'yi oraya geri alın.",
+  "{0} TODOs are selected. Pick at most {1} to make one sub-issue each, or use the browser form for one issue with a checklist.": "{0} TODO seçili. Her biri için bir sub-issue açmak üzere en fazla {1} tane seçin ya da tek issue ve kontrol listesi için tarayıcı formunu kullanın."
 }

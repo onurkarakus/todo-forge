@@ -9,13 +9,18 @@ import { repoLabel, ticketTemplate, type GitHubRepo } from "../utils/github";
 
 /** Writes issue numbers into TODO comments, shared by the browser form and `api` mode. */
 
-/** Writes `#number` into every comment TODO. Returns how many carry it now. */
-export const linkIssue = async (matches: readonly TodoMatch[], number: number): Promise<number> => {
+export interface IssueLink {
+  match: TodoMatch;
+  number: number;
+}
+
+/** Writes each `#number` into its comment TODO, in one edit. Returns how many TODOs carry their number now. */
+export const linkIssues = async (links: readonly IssueLink[]): Promise<number> => {
   const edit = new vscode.WorkspaceEdit();
   let changed = 0;
   let linked = 0;
   const seen = new Set<string>();
-  for (const match of matches) {
+  for (const { match, number } of links) {
     if (match.kind !== "tag") {
       continue;
     }
@@ -44,6 +49,10 @@ export const linkIssue = async (matches: readonly TodoMatch[], number: number): 
   }
   return (await vscode.workspace.applyEdit(edit)) ? changed + linked : linked;
 };
+
+/** Writes the same `#number` into every comment TODO. Returns how many carry it now. */
+export const linkIssue = (matches: readonly TodoMatch[], number: number): Promise<number> =>
+  linkIssues(matches.map((match) => ({ match, number })));
 
 export const offerTicketUrl = async (repo: GitHubRepo, number: number, ticketUrl: string): Promise<void> => {
   if (ticketUrl.trim()) {

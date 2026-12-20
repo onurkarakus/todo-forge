@@ -114,4 +114,31 @@ describe("issue draft", () => {
     assert.ok(isFieldMenu("  /"));
     assert.ok(!isFieldMenu("a /"));
   });
+
+  it("keeps sub-issue ticks and edited titles, and needs at least one ticked", () => {
+    const text = formatDraft({
+      ...base,
+      title: "Cache work",
+      subIssues: [
+        { key: 1, included: true, title: "First", location: "src/a.ts:3" },
+        { key: 2, included: true, title: "Second", location: "src/b.ts:9" },
+      ],
+    })
+      .replace("- [x] Second", "- [ ] Second")
+      .replace("] First", "] First, renamed");
+    const parsed = parseDraft(text, true);
+    assert.deepEqual(parsed.errors, []);
+    assert.equal(parsed.fields.body, base.body);
+    assert.deepEqual(
+      parsed.fields.subIssues?.map((item) => [item.key, item.included, item.title, item.location]),
+      [
+        [1, true, "First, renamed", "src/a.ts:3"],
+        [2, false, "Second", "src/b.ts:9"],
+      ],
+    );
+    const none = parseDraft(text.replace("- [x] First", "- [ ] First"), true);
+    assert.ok(none.errors.some((error) => error.includes("Tick at least one")));
+    // A single-TODO draft leaves a "## Sub-issues" heading in the description.
+    assert.ok(parseDraft(text).fields.body.includes("## Sub-issues"));
+  });
 });
