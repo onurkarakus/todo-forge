@@ -1,15 +1,25 @@
 import * as vscode from "vscode";
 
-import { clientFor, describeError, quietClientFor, repoAssignees, repoLabels, repoMilestones } from "./githubSession";
+import {
+  clientFor,
+  describeError,
+  ownerProjects,
+  projectFor,
+  quietClientFor,
+  repoAssignees,
+  repoLabels,
+  repoMilestones,
+} from "./githubSession";
 
 import { logError } from "../logger";
 import { parseRepositorySetting, repoLabel, type GitHubRepo } from "../utils/github";
-import type { GitHubClient } from "../utils/githubApi";
+import { parseProject, type GitHubClient } from "../utils/githubApi";
 import { DRAFT_FIELDS, fieldAt, isFieldMenu, isListField, PICKABLE, valueRange, valuesOn, type DraftField } from "../utils/issueDraft";
 
 /**
  * Values from GitHub in the `NewIssue.md` draft: suggestions while typing on
- * the Assignees, Labels and Milestone lines, and a picker opened with "/".
+ * the Assignees, Labels, Milestone, Projects and Status lines, and a picker
+ * opened with "/".
  * Suggestions only use a sign-in VS Code already has; they never ask for one.
  */
 
@@ -33,16 +43,21 @@ const fieldLine = (document: vscode.TextDocument, key: DraftField): number => {
   return -1;
 };
 
-const draftRepo = (document: vscode.TextDocument): GitHubRepo | undefined => {
-  const line = fieldLine(document, "repository");
+const lineValue = (document: vscode.TextDocument, key: DraftField): string => {
+  const line = fieldLine(document, key);
   if (line < 0) {
-    return undefined;
+    return "";
   }
   const text = document.lineAt(line).text;
-  return parseRepositorySetting(text.slice(fieldAt(text)?.valueStart ?? text.length).trim());
+  return text.slice(fieldAt(text)?.valueStart ?? text.length).trim();
 };
 
-const choicesFor = async (key: DraftField, client: GitHubClient, repo: GitHubRepo): Promise<Choice[]> => {
+const draftRepo = (document: vscode.TextDocument): GitHubRepo | undefined => parseRepositorySetting(lineValue(document, "repository"));
+
+/** Projects and Status need the `project` scope. */
+const needsProject = (key: DraftField): boolean => key === "project" || key === "status";
+
+const choicesFor = async (key: DraftField, client: GitHubClient, repo: GitHubRepo, document: vscode.TextDocument): Promise<Choice[]> => {
   switch (key) {
     case "labels":
       return (await repoLabels(client, repo)).map((label) => ({
@@ -56,6 +71,16 @@ const choicesFor = async (key: DraftField, client: GitHubClient, repo: GitHubRep
       return (await repoMilestones(client, repo))
         .filter((milestone) => milestone.open)
         .map((milestone) => ({ value: milestone.title, detail: vscode.l10n.t("Milestone #{0}", milestone.number) }));
+    case "project":
+      return (await ownerProjects(client, repo)).map((project) => ({ value: `${repo.owner}/${project.number}`, detail: project.title }));
+    case "status": {
+      const value = lineValue(document, "project");
+      if (!parseProject(value)) {
+        return [];
+      }
+      const project = await projectFor(client, repo, value);
+      return (project.status?.options ?? []).map((option) => ({ value: option.name, detail: project.title }));
+    }
     default:
       return [];
   }
@@ -67,6 +92,10 @@ const kindOf = (key: DraftField): vscode.CompletionItemKind => {
       return vscode.CompletionItemKind.Color;
     case "assignees":
       return vscode.CompletionItemKind.User;
+    case "project":
+      return vscode.CompletionItemKind.Module;
+    case "status":
+      return vscode.CompletionItemKind.EnumMember;
     default:
       return vscode.CompletionItemKind.Event;
   }
@@ -77,16 +106,16 @@ const pickableFields = (): (typeof DRAFT_FIELDS)[number][] => DRAFT_FIELDS.filte
 export const registerDraftSuggestions = (selector: vscode.DocumentSelector, isDraft: (uri: vscode.Uri) => boolean): vscode.Disposable[] => {
   /** One client per repository while VS Code runs; dropped when GitHub refuses it. */
   const clients = new Map<string, GitHubClient>();
-  const keyOf = (repo: GitHubRepo): string => `${repo.base}/${repo.owner}/${repo.name}`.toLowerCase();
+  const keyOf = (repo: GitHubRepo, project: boolean): string => `${repo.base}/${repo.owner}/${repo.name}|${project}`.toLowerCase();
 
-  const clientOf = async (repo: GitHubRepo, ask: boolean): Promise<GitHubClient | undefined> => {
-    const hit = clients.get(keyOf(repo));
+  const clientOf = async (repo: GitHubRepo, ask: boolean, project: boolean): Promise<GitHubClient | undefined> => {
+    const hit = clients.get(keyOf(repo, project));
     if (hit) {
       return hit;
     }
-    const client = ask ? await clientFor(repo) : await quietClientFor(repo);
+    const client = ask ? await clientFor(repo, { project }) : await quietClientFor(repo, project);
     if (client) {
-      clients.set(keyOf(repo), client);
+      clients.set(keyOf(repo, project), client);
     }
     return client;
   };
@@ -119,12 +148,13 @@ export const registerDraftSuggestions = (selector: vscode.DocumentSelector, isDr
     if (!repo) {
       return undefined;
     }
-    const client = await clientOf(repo, false);
+    const project = needsProject(field.key);
+    const client = await clientOf(repo, false, project);
     if (!client) {
       const item = new vscode.CompletionItem(vscode.l10n.t("Sign In to GitHub for Suggestions…"), vscode.CompletionItemKind.Event);
       item.insertText = "";
       item.filterText = text.slice(field.valueStart);
-      item.command = { command: "todoforge.github.signInForSuggestions", title: "", arguments: [document.uri] };
+      item.command = { command: "todoforge.github.signInForSuggestions", title: "", arguments: [document.uri, project] };
       return [item];
     }
     const { start, end } = valueRange(text, position.character, isListField(field.key), field.valueStart);
@@ -133,11 +163,16 @@ export const registerDraftSuggestions = (selector: vscode.DocumentSelector, isDr
     const slash = text.slice(start, end).startsWith("/");
     let choices: Choice[];
     try {
-      choices = await choicesFor(field.key, client, repo);
+      choices = await choicesFor(field.key, client, repo, document);
     } catch (error) {
-      clients.delete(keyOf(repo));
+      clients.delete(keyOf(repo, project));
       logError(`Loading ${field.key} from GitHub for suggestions failed`, error);
       return undefined;
+    }
+    if (choices.length === 0 && field.key === "status" && !parseProject(lineValue(document, "project"))) {
+      const item = new vscode.CompletionItem(vscode.l10n.t("Set Projects first"), vscode.CompletionItemKind.Text);
+      item.insertText = "";
+      return [item];
     }
     return choices.map((choice, index) => {
       const item = new vscode.CompletionItem(choice.value, kindOf(field.key));
@@ -180,7 +215,8 @@ export const registerDraftSuggestions = (selector: vscode.DocumentSelector, isDr
       void vscode.window.showWarningMessage(vscode.l10n.t("Set the Repository line first, for example owner/name."));
       return;
     }
-    const client = await clientOf(repo, true);
+    const project = needsProject(key);
+    const client = await clientOf(repo, true, project);
     if (!client) {
       return;
     }
@@ -189,16 +225,20 @@ export const registerDraftSuggestions = (selector: vscode.DocumentSelector, isDr
       const field = key;
       choices = await vscode.window.withProgress(
         { location: vscode.ProgressLocation.Window, title: vscode.l10n.t("Loading from GitHub…") },
-        () => choicesFor(field, client, repo),
+        () => choicesFor(field, client, repo, document),
       );
     } catch (error) {
-      clients.delete(keyOf(repo));
+      clients.delete(keyOf(repo, project));
       logError(`Loading ${key} from GitHub failed`, error);
       void vscode.window.showWarningMessage(describeError(error, repo));
       return;
     }
     if (choices.length === 0) {
-      void vscode.window.showInformationMessage(vscode.l10n.t("{0} has no {1} to pick from.", repoLabel(repo), info.name));
+      void vscode.window.showInformationMessage(
+        key === "status" && !parseProject(lineValue(document, "project"))
+          ? vscode.l10n.t("Set Projects first")
+          : vscode.l10n.t("{0} has no {1} to pick from.", repoLabel(repo), info.name),
+      );
       return;
     }
     const lineNumber = fieldLine(document, key);
@@ -249,13 +289,13 @@ export const registerDraftSuggestions = (selector: vscode.DocumentSelector, isDr
     await vscode.workspace.applyEdit(edit);
   };
 
-  const signIn = async (arg?: unknown): Promise<void> => {
+  const signIn = async (arg?: unknown, project?: unknown): Promise<void> => {
     const uri = arg instanceof vscode.Uri ? arg : vscode.window.activeTextEditor?.document.uri;
     if (!uri || !isDraft(uri)) {
       return;
     }
     const repo = draftRepo(await vscode.workspace.openTextDocument(uri));
-    if (repo && (await clientOf(repo, true))) {
+    if (repo && (await clientOf(repo, true, project === true))) {
       await vscode.commands.executeCommand("editor.action.triggerSuggest");
     }
   };
@@ -264,8 +304,8 @@ export const registerDraftSuggestions = (selector: vscode.DocumentSelector, isDr
     vscode.commands.registerCommand("todoforge.github.pickField", (arg?: unknown, key?: unknown) =>
       pickField(arg, key).catch((error: unknown) => logError("Picking a draft value failed", error)),
     ),
-    vscode.commands.registerCommand("todoforge.github.signInForSuggestions", (arg?: unknown) =>
-      signIn(arg).catch((error: unknown) => logError("Signing in for suggestions failed", error)),
+    vscode.commands.registerCommand("todoforge.github.signInForSuggestions", (arg?: unknown, project?: unknown) =>
+      signIn(arg, project).catch((error: unknown) => logError("Signing in for suggestions failed", error)),
     ),
     vscode.languages.registerCompletionItemProvider(selector, { provideCompletionItems: suggestions }, ",", " ", ":", "/"),
     { dispose: () => clients.clear() },
