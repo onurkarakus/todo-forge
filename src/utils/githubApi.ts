@@ -101,6 +101,20 @@ export interface ProjectSummary {
   title: string;
 }
 
+/** What issue sync needs to know about an issue. */
+export interface RemoteIssue {
+  number: number;
+  closed: boolean;
+  updatedAt: string;
+}
+
+export interface ChangedIssues {
+  /** GitHub answered 304: nothing changed since the last ask with this ETag. */
+  notModified: boolean;
+  etag?: string;
+  issues: RemoteIssue[];
+}
+
 export interface GitHubClient {
   createIssue(issue: NewIssue): Promise<CreatedIssue>;
   listLabels(): Promise<Label[]>;
@@ -118,6 +132,12 @@ export interface GitHubClient {
   addToProject(projectId: string, contentId: string): Promise<string>;
   setOption(projectId: string, itemId: string, fieldId: string, optionId: string): Promise<void>;
   setDate(projectId: string, itemId: string, fieldId: string, date: string): Promise<void>;
+  /** Open or closed for many issues, 50 per request. Numbers that are pull requests or missing are left out. */
+  issueStates(numbers: readonly number[]): Promise<Map<number, RemoteIssue>>;
+  /** Issues updated since `since`; with the last ETag an unchanged answer is a cheap 304. Pull requests are left out. */
+  changedSince(since: string, etag?: string): Promise<ChangedIssues>;
+  /** Closes (as completed) or reopens an issue. */
+  setIssueState(number: number, closed: boolean): Promise<void>;
 }
 
 export const GITHUB_COM = "https://github.com";
@@ -246,7 +266,8 @@ export const projectInfoFrom = (node: unknown): ProjectInfo | undefined => {
 const MAX_PAGES = 5;
 
 export const createGitHubClient = (repo: GitHubRepo, token: string, transport: Transport, userAgent: string): GitHubClient => {
-  const send = async (method: HttpRequest["method"], url: string, payload?: unknown): Promise<HttpResponse> => {
+  /** `extra` adds headers; with `If-None-Match`, a 304 answer is returned instead of thrown. */
+  const send = async (method: HttpRequest["method"], url: string, payload?: unknown, extra: Record<string, string> = {}): Promise<HttpResponse> => {
     let response: HttpResponse;
     try {
       response = await transport({
@@ -258,11 +279,15 @@ export const createGitHubClient = (repo: GitHubRepo, token: string, transport: T
           "Content-Type": "application/json",
           "User-Agent": userAgent,
           "X-GitHub-Api-Version": "2022-11-28",
+          ...extra,
         },
         body: payload === undefined ? undefined : JSON.stringify(payload),
       });
     } catch (error) {
       throw new GitHubApiError("network", error instanceof Error ? error.message : String(error));
+    }
+    if (response.status === 304 && extra["If-None-Match"]) {
+      return response;
     }
     if (response.status < 200 || response.status >= 300) {
       throw errorFromResponse(response);
@@ -407,6 +432,47 @@ export const createGitHubClient = (repo: GitHubRepo, token: string, transport: T
         throw new GitHubApiError("graphql", "GitHub did not add the issue to the project.");
       }
       return id;
+    },
+    issueStates: async (numbers) => {
+      const result = new Map<number, RemoteIssue>();
+      const unique = [...new Set(numbers)].filter((value) => Number.isInteger(value) && value > 0);
+      for (let start = 0; start < unique.length; start += 50) {
+        const chunk = unique.slice(start, start + 50);
+        const fields = chunk
+          .map((value) => `i${value}: issueOrPullRequest(number: ${value}) { __typename ... on Issue { number state updatedAt } }`)
+          .join("\n");
+        const data = await graphql(`query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { ${fields} } }`, {
+          owner: repo.owner,
+          name: repo.name,
+        });
+        const repository = asRecord(data.repository);
+        for (const value of chunk) {
+          const node = asRecord(repository[`i${value}`]);
+          if (node.__typename === "Issue" && typeof node.number === "number") {
+            result.set(value, { number: node.number, closed: node.state === "CLOSED", updatedAt: typeof node.updatedAt === "string" ? node.updatedAt : "" });
+          }
+        }
+      }
+      return result;
+    },
+    changedSince: async (since, etag) => {
+      const url = rest(`/issues?state=all&sort=updated&direction=desc&per_page=100&since=${encode(since)}`);
+      const response = await send("GET", url, undefined, etag ? { "If-None-Match": etag } : {});
+      if (response.status === 304) {
+        return { notModified: true, etag, issues: [] };
+      }
+      const items = parseJson(response.body);
+      const issues = (Array.isArray(items) ? items : [])
+        .map(asRecord)
+        .flatMap((item) =>
+          item.pull_request === undefined && typeof item.number === "number"
+            ? [{ number: item.number, closed: item.state === "closed", updatedAt: typeof item.updated_at === "string" ? item.updated_at : "" }]
+            : [],
+        );
+      return { notModified: false, etag: response.headers.etag, issues };
+    },
+    setIssueState: async (number, closed) => {
+      await send("PATCH", rest(`/issues/${number}`), closed ? { state: "closed", state_reason: "completed" } : { state: "open", state_reason: "reopened" });
     },
     setOption: (projectId, itemId, fieldId, optionId) => setField(projectId, itemId, fieldId, { singleSelectOptionId: optionId }),
     setDate: (projectId, itemId, fieldId, date) => setField(projectId, itemId, fieldId, { date }),

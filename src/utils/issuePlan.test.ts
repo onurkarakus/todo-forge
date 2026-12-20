@@ -41,6 +41,9 @@ const fakeClient = (failAt?: { call: number; error: Error }): { client: GitHubCl
     addToProject: async () => "item",
     setOption: async () => undefined,
     setDate: async () => undefined,
+    issueStates: async () => new Map(),
+    changedSince: async () => ({ notModified: true, issues: [] }),
+    setIssueState: async () => undefined,
   };
   return { client, calls };
 };

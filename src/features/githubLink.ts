@@ -67,3 +67,60 @@ export const offerTicketUrl = async (repo: GitHubRepo, number: number, ticketUrl
     await updateSetting("general.ticketUrl", ticketTemplate(repo), vscode.ConfigurationTarget.Workspace);
   }
 };
+
+export interface LineEdit {
+  match: TodoMatch;
+  /** Returns the new line, or undefined to leave it. Gets the line with earlier edits already applied. */
+  change: (line: string) => string | undefined;
+}
+
+/**
+ * Applies line edits to TODO comments in one workspace edit. With `saveClean`,
+ * files that had no unsaved changes before are saved afterwards, so a status
+ * that came from GitHub does not leave the editor dirty; files with unsaved
+ * work stay unsaved. Returns the TODOs that changed.
+ */
+export const applyLineEdits = async (edits: readonly LineEdit[], saveClean: boolean): Promise<TodoMatch[]> => {
+  const lines = new Map<string, { document: vscode.TextDocument; range: vscode.Range; text: string; original: string }>();
+  const changed: TodoMatch[] = [];
+  for (const { match, change } of edits) {
+    if (match.kind !== "tag") {
+      continue;
+    }
+    let document: vscode.TextDocument;
+    try {
+      document = await documentOf(match);
+    } catch {
+      continue;
+    }
+    if (match.line >= document.lineCount) {
+      continue;
+    }
+    const key = `${document.uri.toString()}:${match.line}`;
+    const line = document.lineAt(match.line);
+    const current = lines.get(key) ?? { document, range: line.range, text: line.text, original: line.text };
+    const next = change(current.text);
+    if (next !== undefined && next !== current.text) {
+      lines.set(key, { ...current, text: next });
+      changed.push(match);
+    }
+  }
+  const pending = [...lines.values()].filter((line) => line.text !== line.original);
+  if (pending.length === 0) {
+    return [];
+  }
+  const clean = new Set(pending.filter((line) => !line.document.isDirty).map((line) => line.document));
+  const edit = new vscode.WorkspaceEdit();
+  for (const line of pending) {
+    edit.replace(line.document.uri, line.range, line.text);
+  }
+  if (!(await vscode.workspace.applyEdit(edit))) {
+    return [];
+  }
+  if (saveClean) {
+    for (const document of clean) {
+      await document.save();
+    }
+  }
+  return changed;
+};

@@ -12,6 +12,7 @@ import { setCheckboxLine } from "./features/checkbox";
 import { registerCodeActions } from "./features/codeActions";
 import { createIssueDrafts } from "./features/githubDraft";
 import { createGitHubIssue } from "./features/githubIssue";
+import { createIssueSync } from "./features/githubSync";
 import { registerCompletion } from "./features/completion";
 import { createProblems } from "./features/diagnostics";
 import { applyMetadataToAll, insertTodo, pickDueDate, pickPriority, pickStatus, relativeDateEdits, removeTodo } from "./features/editing";
@@ -101,7 +102,14 @@ export const createController = (
   const statusBar = createStatusBar();
   const lensEmitter = new vscode.EventEmitter<void>();
   const issueDrafts = createIssueDrafts();
-  const disposables: vscode.Disposable[] = [treeView, changesView, lensEmitter, statusBar, issueDrafts];
+  const issueSync = createIssueSync({
+    all: () => engine.index.getAll(),
+    git,
+    memento: context.workspaceState,
+    // Called only after a sync, long after schedulePublish below exists. The tree and hover show the new status.
+    onDidChangeOverlay: () => schedulePublish(0),
+  });
+  const disposables: vscode.Disposable[] = [treeView, changesView, lensEmitter, statusBar, issueDrafts, issueSync];
   let root: ViewNode | undefined;
   let visible: TodoMatch[] = [];
   let scanned = false;
@@ -166,7 +174,7 @@ export const createController = (
     pinned: isPinned(state.pins, match),
     actions,
     ticketUrl: engine.settings.ticketUrl,
-    status: match.kind === "tag" ? match.meta?.status : undefined,
+    status: match.kind === "tag" ? issueSync.statusOf(match) : undefined,
   });
 
   const decorators: TreeDecorators = {
@@ -290,6 +298,7 @@ export const createController = (
     setContext("todoforge.gitAvailable", git.available);
     setContext("todoforge.groupBy", settings.groupBy);
     setContext("todoforge.sortBy", settings.sortBy);
+    setContext("todoforge.githubApi", vscode.workspace.isTrusted && vscode.workspace.getConfiguration("todoforge").get("github.mode") === "api");
     setContext("todoforge.aiAvailable", aiAvailable() && vscode.workspace.isTrusted);
     problems.update();
     lensEmitter.fire();
@@ -1032,6 +1041,7 @@ export const createController = (
       await createGitHubIssue({ git, ticketUrl: () => engine.settings.ticketUrl, drafts: issueDrafts }, matches);
     }
   });
+  register("todoforge.github.syncStatus", () => issueSync.sync({ silent: false }));
   register("todoforge.exportJson", () => saveExport(treeToJson(visible), "json"));
   register("todoforge.ai.explain", async (arg: unknown) => {
     if (!engine.settings.aiEnabled) {
