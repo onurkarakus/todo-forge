@@ -1042,6 +1042,7 @@ export const createController = (
     }
   });
   register("todoforge.github.syncStatus", () => issueSync.sync({ silent: false }));
+  register("todoforge.github.removeClosed", () => issueSync.removeClosed());
   register("todoforge.exportJson", () => saveExport(treeToJson(visible), "json"));
   register("todoforge.ai.explain", async (arg: unknown) => {
     if (!engine.settings.aiEnabled) {

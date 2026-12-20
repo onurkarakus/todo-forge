@@ -47,13 +47,49 @@ describe("issue sync", () => {
   });
 
   it("reads the status names from the setting and writes the marker", () => {
-    assert.deepEqual(statusConfigFrom(undefined), DEFAULT_STATUS_CONFIG);
-    assert.deepEqual(statusConfigFrom({ closeIssue: "~Shipped", uncloseIssue: "doing" }), { close: "shipped", reopen: "doing" });
-    assert.deepEqual(statusConfigFrom({ closeIssue: "two words" }), DEFAULT_STATUS_CONFIG);
-    assert.ok(isClosedStatus({ meta: { status: "done", labels: [] } }, DEFAULT_STATUS_CONFIG));
-    assert.equal(writeStatus("// TODO: #4 cache", 3, "TODO", "done"), "// TODO(~done): #4 cache");
-    assert.equal(writeStatus("// TODO(onur, ~done): #4 cache", 3, "TODO", "todo"), "// TODO(~todo, onur): #4 cache");
-    assert.equal(writeStatus("// TODO(~done): #4 cache", 3, "TODO", "done"), undefined);
-    assert.equal(writeStatus("// FIXME: cache", 3, "TODO", "done"), undefined);
+    assert.deepEqual(statusConfigFrom(undefined, undefined), DEFAULT_STATUS_CONFIG);
+    assert.deepEqual(statusConfigFrom("marker", { closeIssue: "~Shipped", uncloseIssue: "doing" }), { mode: "marker", close: "shipped", reopen: "doing" });
+    assert.deepEqual(statusConfigFrom("other", { closeIssue: "two words" }), DEFAULT_STATUS_CONFIG);
+    assert.ok(isClosedStatus({ tag: "TODO", meta: { status: "done", labels: [] } }, DEFAULT_STATUS_CONFIG));
+    const marker = DEFAULT_STATUS_CONFIG;
+    assert.equal(writeStatus("// TODO: #4 cache", 3, "TODO", "done", marker), "// TODO(~done): #4 cache");
+    assert.equal(writeStatus("// TODO(onur, ~done): #4 cache", 3, "TODO", "todo", marker), "// TODO(~todo, onur): #4 cache");
+    assert.equal(writeStatus("// TODO(~done): #4 cache", 3, "TODO", "done", marker), undefined);
+    assert.equal(writeStatus("// FIXME: cache", 3, "TODO", "done", marker), undefined);
+  });
+
+  it("changes the tag itself in tag mode", () => {
+    const tag = statusConfigFrom("tag", undefined);
+    assert.equal(writeStatus("// TODO(~doing): #4 cache", 3, "TODO", "done", tag), "// DONE: #4 cache");
+    assert.equal(writeStatus("// Done: #4 cache", 3, "Done", "todo", tag), "// Todo: #4 cache");
+    // Other statuses still go into the metadata.
+    assert.equal(writeStatus("// TODO: #4 cache", 3, "TODO", "doing", tag), "// TODO(~doing): #4 cache");
+    assert.ok(isClosedStatus({ tag: "DONE", meta: undefined }, tag));
+    assert.ok(!isClosedStatus({ tag: "DONE", meta: undefined }, DEFAULT_STATUS_CONFIG));
+  });
+
+  it("syncs the owner with the first assignee, sending only owners that look like logins", () => {
+    const options = { ownerIsLogin: (owner: string) => /^[a-z]+$/i.test(owner), remoteDue: false };
+    const steps = (local: object, remote: object, record?: SyncRecord): unknown[] =>
+      planSync({ closed: false, ...local }, { closed: false, ...remote }, record, options).steps;
+    // First sync: the assignee fills an empty owner.
+    assert.deepEqual(steps({}, { owner: "onur" }), [{ kind: "setOwner", owner: "onur" }]);
+    const base: SyncRecord = { local: { closed: false, owner: "onur" }, remote: { closed: false, owner: "onur" } };
+    assert.deepEqual(steps({ owner: "ayse" }, { owner: "onur" }, base), [{ kind: "setAssignee", owner: "ayse" }]);
+    assert.deepEqual(steps({ owner: "Onur K." }, { owner: "onur" }, base), []);
+    assert.deepEqual(steps({ owner: "onur" }, { owner: "ayse" }, base), [{ kind: "setOwner", owner: "ayse" }]);
+    assert.deepEqual(steps({ owner: "onur" }, {}, base), [{ kind: "setOwner", owner: undefined }]);
+    assert.deepEqual(steps({ owner: "ONUR" }, { owner: "onur" }, base), []);
+  });
+
+  it("syncs the due date only when the project has a date field", () => {
+    const steps = (remoteDue: boolean, local: object, remote: object, record?: SyncRecord): unknown[] =>
+      planSync({ closed: false, ...local }, { closed: false, ...remote }, record, { ownerIsLogin: () => true, remoteDue }).steps;
+    assert.deepEqual(steps(false, { due: "2026-12-31" }, {}), []);
+    assert.deepEqual(steps(true, { due: "2026-12-31" }, {}), [{ kind: "setRemoteDue", due: "2026-12-31" }]);
+    assert.deepEqual(steps(true, {}, { due: "2026-12-31" }), [{ kind: "setLocalDue", due: "2026-12-31" }]);
+    const base: SyncRecord = { local: { closed: false, due: "2026-12-01" }, remote: { closed: false, due: "2026-12-01" } };
+    assert.deepEqual(steps(true, { due: "2026-12-01" }, { due: "2027-01-10" }, base), [{ kind: "setLocalDue", due: "2027-01-10" }]);
+    assert.deepEqual(steps(true, {}, { due: "2026-12-01" }, base), [{ kind: "setRemoteDue", due: undefined }]);
   });
 });

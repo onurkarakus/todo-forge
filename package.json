@@ -489,6 +489,11 @@
         "icon": "$(sync)"
       },
       {
+        "command": "todoforge.github.removeClosed",
+        "title": "%command.github.removeClosed%",
+        "category": "TodoForge"
+      },
+      {
         "command": "todoforge.github.pickField",
         "title": "%command.github.pickField%",
         "category": "TodoForge"
@@ -631,6 +636,11 @@
           "command": "todoforge.github.syncStatus",
           "when": "view == todoforge.tree && todoforge.githubApi",
           "group": "3_github@1"
+        },
+        {
+          "command": "todoforge.github.removeClosed",
+          "when": "view == todoforge.tree && todoforge.githubApi",
+          "group": "3_github@2"
         }
       ],
       "view/item/context": [
@@ -2013,6 +2023,21 @@
           ],
           "markdownDescription": "%config.github.mode%",
           "order": 46,
+          "scope": "resource"
+        },
+        "todoforge.github.statusMode": {
+          "type": "string",
+          "enum": [
+            "marker",
+            "tag"
+          ],
+          "default": "marker",
+          "enumDescriptions": [
+            "%config.github.statusMode.marker%",
+            "%config.github.statusMode.tag%"
+          ],
+          "markdownDescription": "%config.github.statusMode%",
+          "order": 47,
           "scope": "resource"
         },
         "todoforge.github.statusTag": {

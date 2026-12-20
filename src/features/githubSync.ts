@@ -1,20 +1,25 @@
 import * as vscode from "vscode";
 
+import { removeTodo } from "./editing";
 import { applyLineEdits, type LineEdit } from "./githubLink";
-import { apiModeFor, clientFor, describeError, quietClientFor } from "./githubSession";
+import { configuredProject } from "./githubProject";
+import { apiModeFor, clientFor, describeError, projectFor, quietClientFor } from "./githubSession";
 
 import type { GitContext } from "../git/gitContext";
 import { logError, logInfo } from "../logger";
+import { rewriteMetadata } from "../syntax/metadata";
 import { isClosedStatus, statusConfigFrom, statusOf, writeStatus, type StatusConfig } from "../syntax/status";
 import type { TodoMatch } from "../types";
 import { parseRepositorySetting, pickGitHubRepo, repoLabel, type GitHubRepo } from "../utils/github";
-import { GitHubApiError, type GitHubClient, type RemoteIssue } from "../utils/githubApi";
-import { issueKey, linkedIssueNumber, planSync, type SyncRecord } from "../utils/issueSync";
+import { GitHubApiError, type GitHubClient, type ProjectDueField, type RemoteIssue } from "../utils/githubApi";
+import { looksLikeLogin } from "../utils/issueDraft";
+import { issueKey, linkedIssueNumber, planSync, type SyncRecord, type SyncSide } from "../utils/issueSync";
 
 /**
- * Two-way open/closed sync between TODOs that carry an issue number and their
- * GitHub issues: `~done` closes the issue, leaving it reopens it, and an issue
- * closed or reopened on GitHub sets the TODO's status. Only in `api` mode, and
+ * Two-way sync between TODOs that carry an issue number and their GitHub
+ * issues: open/closed (`~done` closes the issue, leaving it reopens it, and an
+ * issue closed or reopened on GitHub sets the TODO's status), the owner with
+ * the first assignee, and the due date with the project's date field. Only in `api` mode, and
  * only on a save, when the window gets focus (at most once a minute) or from
  * **Sync GitHub Issue Status**.
  */
@@ -32,6 +37,8 @@ export interface IssueSync extends vscode.Disposable {
   sync: (options?: { silent?: boolean; only?: readonly TodoMatch[] }) => Promise<void>;
   /** The status shown for a TODO, with a status from GitHub that was not written to the file. */
   statusOf: (match: TodoMatch) => string | undefined;
+  /** **Remove TODOs Whose Issues Are Closed…**: picks, confirms and removes. */
+  removeClosed: () => Promise<void>;
 }
 
 interface RepoState {
@@ -63,8 +70,15 @@ const MAX_LINKED = 300;
 
 const folderOf = (match: TodoMatch): vscode.Uri | undefined => (match.workspaceFolder ? vscode.Uri.file(match.workspaceFolder) : undefined);
 
-export const statusConfigFor = (folder: vscode.Uri | undefined): StatusConfig =>
-  statusConfigFrom(vscode.workspace.getConfiguration("todoforge", folder).get("github.statusTag"));
+export const statusConfigFor = (folder: vscode.Uri | undefined): StatusConfig => {
+  const config = vscode.workspace.getConfiguration("todoforge", folder);
+  return statusConfigFrom(config.get("github.statusMode"), config.get("github.statusTag"));
+};
+
+const localSide = (match: TodoMatch, closed: boolean): SyncSide => ({ closed, owner: match.meta?.owner, due: match.meta?.due });
+
+/** The tag as written on the line now; a tag-mode status change may have renamed it. */
+const currentTag = (line: string, match: TodoMatch): string => /^[^\s(:]+/.exec(line.slice(match.column))?.[0] ?? match.tag;
 
 const autoSyncOn = (): boolean => vscode.workspace.getConfiguration("todoforge").get<boolean>("github.autoSync") !== false;
 
@@ -115,8 +129,8 @@ export const createIssueSync = (deps: IssueSyncDeps): IssueSync => {
 
   const keyFor = (repo: GitHubRepo, number: number): string => issueKey(repoLabel(repo), number);
 
-  const shownStatus = (match: TodoMatch, key: string | undefined): string | undefined => {
-    const own = statusOf(match);
+  const shownStatus = (match: TodoMatch, config: StatusConfig, key: string | undefined): string | undefined => {
+    const own = statusOf(match, config);
     const extra = key ? overlay.get(key) : undefined;
     return extra && extra.base === own ? extra.status : own;
   };
@@ -140,7 +154,13 @@ export const createIssueSync = (deps: IssueSyncDeps): IssueSync => {
    * changed since the last one are read; an unchanged repository costs one
    * conditional request that GitHub answers with 304.
    */
-  const remoteFor = async (client: GitHubClient, repo: GitHubRepo, numbers: number[], full: boolean): Promise<Map<number, RemoteIssue>> => {
+  const remoteFor = async (
+    client: GitHubClient,
+    repo: GitHubRepo,
+    numbers: number[],
+    project: ProjectDueField | undefined,
+    full: boolean,
+  ): Promise<Map<number, RemoteIssue>> => {
     const repoKey = repoLabel(repo).toLowerCase();
     const repoState = state.repos[repoKey] ?? {};
     const started = new Date(Date.now() - 5000).toISOString();
@@ -159,7 +179,7 @@ export const createIssueSync = (deps: IssueSyncDeps): IssueSync => {
       state.repos[repoKey] = { since: started };
     }
     const asked = [...wanted].filter((number) => numbers.includes(number));
-    const fetched = asked.length > 0 ? await client.issueStates(asked) : new Map<number, RemoteIssue>();
+    const fetched = asked.length > 0 ? await client.issueStates(asked, project) : new Map<number, RemoteIssue>();
     const result = new Map<number, RemoteIssue>();
     for (const number of numbers) {
       const issue = fetched.get(number);
@@ -173,7 +193,14 @@ export const createIssueSync = (deps: IssueSyncDeps): IssueSync => {
       }
       const record = state.records[keyFor(repo, number)];
       if (record) {
-        result.set(number, { number, closed: record.remote.closed, updatedAt: "" });
+        // Unchanged since the last sync: GitHub still looks like the record.
+        result.set(number, {
+          number,
+          closed: record.remote.closed,
+          updatedAt: "",
+          assignees: record.remote.owner ? [record.remote.owner] : [],
+          due: record.remote.due,
+        });
       }
     }
     return result;
@@ -187,7 +214,18 @@ export const createIssueSync = (deps: IssueSyncDeps): IssueSync => {
     const folder = folderOf(first);
     const config = statusConfigFor(folder);
     const writeToFile = vscode.workspace.getConfiguration("todoforge", folder).get<boolean>("github.writeStatusToComment") !== false;
-    const remote = await remoteFor(client, repo, [...new Set(links.map((link) => link.number))], full);
+    let project: (ProjectDueField & { dueId?: string }) | undefined;
+    const projectValue = configuredProject(folder);
+    if (projectValue) {
+      try {
+        const info = await projectFor(client, repo, projectValue);
+        project = { id: info.id, dueField: info.due?.name, dueId: info.due?.id };
+      } catch (error) {
+        // Without the `project` scope or access, sync still covers open/closed and the owner.
+        logInfo(`Issue sync without project fields: ${error instanceof Error ? error.message : String(error)}`);
+      }
+    }
+    const remote = await remoteFor(client, repo, [...new Set(links.map((link) => link.number))], project, full);
     const edits: LineEdit[] = [];
     const records = new Map<string, SyncRecord>();
     for (const { match, number } of links) {
@@ -197,7 +235,12 @@ export const createIssueSync = (deps: IssueSyncDeps): IssueSync => {
       }
       const key = keyFor(repo, number);
       const record = state.records[key];
-      const plan = planSync({ closed: shownStatus(match, key) === config.close }, { closed: issue.closed }, record);
+      const plan = planSync(
+        localSide(match, shownStatus(match, config, key) === config.close),
+        { closed: issue.closed, owner: issue.assignees[0], due: issue.due },
+        record,
+        { ownerIsLogin: looksLikeLogin, remoteDue: Boolean(project?.dueId && issue.itemId) },
+      );
       let next = plan.record;
       for (const step of plan.steps) {
         try {
@@ -210,13 +253,37 @@ export const createIssueSync = (deps: IssueSyncDeps): IssueSync => {
             case "askClose":
               summary.asked.push({ match, number, key });
               break;
+            case "setAssignee":
+              await client.setAssignees(number, step.owner ? [step.owner] : []);
+              break;
+            case "setRemoteDue":
+              if (project?.dueId && issue.itemId) {
+                await (step.due
+                  ? client.setDate(project.id, issue.itemId, project.dueId, step.due)
+                  : client.clearDate(project.id, issue.itemId, project.dueId));
+              }
+              break;
+            case "setOwner":
+              if (writeToFile) {
+                edits.push({ match, change: (line) => rewriteMetadata(line, match.column, currentTag(line, match), { owner: step.owner ?? null }) });
+              } else {
+                next = { ...next, local: { ...next.local, owner: match.meta?.owner } };
+              }
+              break;
+            case "setLocalDue":
+              if (writeToFile) {
+                edits.push({ match, change: (line) => rewriteMetadata(line, match.column, currentTag(line, match), { due: step.due ?? null }) });
+              } else {
+                next = { ...next, local: { ...next.local, due: match.meta?.due } };
+              }
+              break;
             case "markDone":
             case "markOpen": {
               const status = step.kind === "markDone" ? config.close : config.reopen;
               if (writeToFile) {
-                edits.push({ match, change: (line) => writeStatus(line, match.column, match.tag, status) });
+                edits.push({ match, change: (line) => writeStatus(line, match.column, currentTag(line, match), status, config) });
               } else {
-                overlay.set(key, { status, base: statusOf(match) });
+                overlay.set(key, { status, base: statusOf(match, config) });
                 deps.onDidChangeOverlay();
               }
               summary.updated += 1;
@@ -279,8 +346,9 @@ export const createIssueSync = (deps: IssueSyncDeps): IssueSync => {
         }
       }
       state.records[item.key] = {
-        local: { closed: isClosedStatus(item.match, statusConfigFor(folderOf(item.match))) },
-        remote: { closed: remoteClosed },
+        local: localSide(item.match, isClosedStatus(item.match, statusConfigFor(folderOf(item.match)))),
+        // Owner and due date are unknown here; the next sync fills them in.
+        remote: { closed: remoteClosed, owner: item.match.meta?.owner, due: item.match.meta?.due },
       };
     }
     persist();
@@ -339,7 +407,13 @@ export const createIssueSync = (deps: IssueSyncDeps): IssueSync => {
     }
     const summary: Summary = { closed: 0, reopened: 0, updated: 0, asked: [] };
     for (const { repo, links } of byRepo.values()) {
-      const client = silent ? await quietClientFor(repo) : await clientFor(repo);
+      // With a project, ask for the `project` scope; without it, sync still covers the rest.
+      const wantsProject = Boolean(configuredProject(folderOf(links[0]?.match as TodoMatch)));
+      let client = wantsProject ? await quietClientFor(repo, true) : undefined;
+      client ??= await quietClientFor(repo);
+      if (!client && !silent) {
+        client = await clientFor(repo, { project: wantsProject });
+      }
       if (!client) {
         continue;
       }
@@ -424,15 +498,59 @@ export const createIssueSync = (deps: IssueSyncDeps): IssueSync => {
     }),
   ];
 
+  const removeClosed = async (): Promise<void> => {
+    const closed: TodoMatch[] = [];
+    for (const match of deps.all()) {
+      const number = match.kind === "tag" ? linkedIssueNumber(match) : undefined;
+      const repo = number !== undefined ? await repoForFolder(match) : undefined;
+      if (number !== undefined && repo && state.records[keyFor(repo, number)]?.remote.closed) {
+        closed.push(match);
+      }
+    }
+    if (closed.length === 0) {
+      void vscode.window.showInformationMessage(
+        vscode.l10n.t("No TODO is linked to a closed issue (as of the last sync). Run Sync GitHub Issue Status first to check again."),
+      );
+      return;
+    }
+    const picked = await vscode.window.showQuickPick(
+      closed.map((match) => ({ label: `${match.tag}: ${match.text}`, description: `${match.relativePath}:${match.line + 1}`, picked: true, match })),
+      { canPickMany: true, title: vscode.l10n.t("Remove TODOs whose issues are closed"), placeHolder: vscode.l10n.t("Untick any TODO you want to keep.") },
+    );
+    if (!picked || picked.length === 0) {
+      return;
+    }
+    const remove = vscode.l10n.t("Remove {0} TODO(s)", picked.length);
+    const confirm = await vscode.window.showWarningMessage(
+      vscode.l10n.t("Remove {0} TODO comment(s) from your files? You can undo this in each file.", picked.length),
+      { modal: true },
+      remove,
+    );
+    if (confirm !== remove) {
+      return;
+    }
+    // Bottom-up, so removing one line does not move the next TODO in the same file.
+    const ordered = picked.map((item) => item.match).sort((a, b) => (a.uri === b.uri ? b.line - a.line : a.uri.localeCompare(b.uri)));
+    let removed = 0;
+    for (const match of ordered) {
+      if (await removeTodo(match)) {
+        removed += 1;
+      }
+    }
+    vscode.window.setStatusBarMessage(`$(trash) ${vscode.l10n.t("TodoForge removed {0} TODO(s).", removed)}`, 5000);
+  };
+
   return {
     sync,
+    removeClosed,
     statusOf: (match) => {
+      const config = statusConfigFor(folderOf(match));
       if (overlay.size === 0) {
-        return statusOf(match);
+        return statusOf(match, config);
       }
       const number = linkedIssueNumber(match);
       const repo = resolved.get(match.workspaceFolder ?? "");
-      return shownStatus(match, number !== undefined && repo ? keyFor(repo, number) : undefined);
+      return shownStatus(match, config, number !== undefined && repo ? keyFor(repo, number) : undefined);
     },
     dispose: () => {
       if (saveTimer) {

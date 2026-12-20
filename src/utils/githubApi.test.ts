@@ -189,7 +189,7 @@ describe("github api", () => {
     const query = String(JSON.parse(requests[0]?.body ?? "{}").query);
     assert.match(query, /i4: issueOrPullRequest\(number: 4\)/);
     assert.doesNotMatch(query, /number: -1/);
-    assert.deepEqual([...states.values()], [{ number: 4, closed: true, updatedAt: "2026-12-20T10:00:00Z" }]);
+    assert.deepEqual([...states.values()], [{ number: 4, closed: true, updatedAt: "2026-12-20T10:00:00Z", assignees: [] }]);
   });
 
   it("asks for changed issues with the ETag and treats 304 as nothing new", async () => {
@@ -199,7 +199,7 @@ describe("github api", () => {
     ]);
     const client = createGitHubClient(repo, "t", transport, "ua");
     const first = await client.changedSince("2026-12-20T00:00:00Z");
-    assert.deepEqual(first, { notModified: false, etag: 'W/"abc"', issues: [{ number: 4, closed: false, updatedAt: "x" }] });
+    assert.deepEqual(first, { notModified: false, etag: 'W/"abc"', issues: [{ number: 4, closed: false, updatedAt: "x", assignees: [] }] });
     assert.match(requests[0]?.url ?? "", /since=2026-12-20T00%3A00%3A00Z/);
     const second = await client.changedSince("2026-12-20T00:00:00Z", 'W/"abc"');
     assert.equal(requests[1]?.headers["If-None-Match"], 'W/"abc"');
@@ -215,6 +215,44 @@ describe("github api", () => {
     assert.equal(requests[0]?.url, "https://api.github.com/repos/octo/repo/issues/4");
     assert.deepEqual(JSON.parse(requests[0]?.body ?? "{}"), { state: "closed", state_reason: "completed" });
     assert.deepEqual(JSON.parse(requests[1]?.body ?? "{}"), { state: "open", state_reason: "reopened" });
+  });
+
+  it("reads assignees and the project's due date with the issue states", async () => {
+    const { requests, transport } = fake([
+      ok({
+        data: {
+          repository: {
+            i4: {
+              __typename: "Issue",
+              number: 4,
+              state: "OPEN",
+              updatedAt: "u",
+              assignees: { nodes: [{ login: "onur" }, { login: "ayse" }] },
+              projectItems: {
+                nodes: [
+                  { id: "other", project: { id: "PVT_9" } },
+                  { id: "PVTI_4", project: { id: "PVT_1" }, fieldValueByName: { date: "2026-12-31T00:00:00Z" } },
+                ],
+              },
+            },
+          },
+        },
+      }),
+    ]);
+    const states = await createGitHubClient(repo, "t", transport, "ua").issueStates([4], { id: "PVT_1", dueField: "Due date" });
+    assert.deepEqual(states.get(4), { number: 4, closed: false, updatedAt: "u", assignees: ["onur", "ayse"], itemId: "PVTI_4", due: "2026-12-31" });
+    const body = JSON.parse(requests[0]?.body ?? "{}");
+    assert.equal(body.variables.due, "Due date");
+    assert.match(String(body.query), /\$due: String!/);
+  });
+
+  it("sets assignees and clears a project date", async () => {
+    const { requests, transport } = fake([ok({}), ok({ data: {} })]);
+    const client = createGitHubClient(repo, "t", transport, "ua");
+    await client.setAssignees(4, []);
+    await client.clearDate("PVT_1", "PVTI_4", "F_due");
+    assert.deepEqual(JSON.parse(requests[0]?.body ?? "{}"), { assignees: [] });
+    assert.match(String(JSON.parse(requests[1]?.body ?? "{}").query), /clearProjectV2ItemFieldValue/);
   });
 
   it("turns error answers into typed errors, rate limits with a reset time", () => {
