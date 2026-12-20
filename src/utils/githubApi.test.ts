@@ -172,6 +172,51 @@ describe("github api", () => {
     assert.equal(parseProject("https://github.com/orgs/octo/projects/1"), undefined);
   });
 
+  it("reads many issue states in one GraphQL request and skips pull requests", async () => {
+    const { requests, transport } = fake([
+      ok({
+        data: {
+          repository: {
+            i4: { __typename: "Issue", number: 4, state: "CLOSED", updatedAt: "2026-12-20T10:00:00Z" },
+            i5: { __typename: "PullRequest" },
+            i6: null,
+          },
+        },
+      }),
+    ]);
+    const states = await createGitHubClient(repo, "t", transport, "ua").issueStates([4, 5, 6, 4, -1]);
+    assert.equal(requests.length, 1);
+    const query = String(JSON.parse(requests[0]?.body ?? "{}").query);
+    assert.match(query, /i4: issueOrPullRequest\(number: 4\)/);
+    assert.doesNotMatch(query, /number: -1/);
+    assert.deepEqual([...states.values()], [{ number: 4, closed: true, updatedAt: "2026-12-20T10:00:00Z" }]);
+  });
+
+  it("asks for changed issues with the ETag and treats 304 as nothing new", async () => {
+    const { requests, transport } = fake([
+      { status: 200, headers: { etag: 'W/"abc"' }, body: JSON.stringify([{ number: 4, state: "open", updated_at: "x" }, { number: 9, pull_request: {} }]) },
+      { status: 304, headers: {}, body: "" },
+    ]);
+    const client = createGitHubClient(repo, "t", transport, "ua");
+    const first = await client.changedSince("2026-12-20T00:00:00Z");
+    assert.deepEqual(first, { notModified: false, etag: 'W/"abc"', issues: [{ number: 4, closed: false, updatedAt: "x" }] });
+    assert.match(requests[0]?.url ?? "", /since=2026-12-20T00%3A00%3A00Z/);
+    const second = await client.changedSince("2026-12-20T00:00:00Z", 'W/"abc"');
+    assert.equal(requests[1]?.headers["If-None-Match"], 'W/"abc"');
+    assert.deepEqual(second, { notModified: true, etag: 'W/"abc"', issues: [] });
+  });
+
+  it("closes an issue as completed and reopens it", async () => {
+    const { requests, transport } = fake([ok({}), ok({})]);
+    const client = createGitHubClient(repo, "t", transport, "ua");
+    await client.setIssueState(4, true);
+    await client.setIssueState(4, false);
+    assert.equal(requests[0]?.method, "PATCH");
+    assert.equal(requests[0]?.url, "https://api.github.com/repos/octo/repo/issues/4");
+    assert.deepEqual(JSON.parse(requests[0]?.body ?? "{}"), { state: "closed", state_reason: "completed" });
+    assert.deepEqual(JSON.parse(requests[1]?.body ?? "{}"), { state: "open", state_reason: "reopened" });
+  });
+
   it("turns error answers into typed errors, rate limits with a reset time", () => {
     const limited = errorFromResponse({
       status: 403,
