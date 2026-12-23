@@ -489,6 +489,12 @@
         "icon": "$(sync)"
       },
       {
+        "command": "todoforge.github.viewIssue",
+        "title": "%command.github.viewIssue%",
+        "category": "TodoForge",
+        "icon": "$(issues)"
+      },
+      {
         "command": "todoforge.github.removeClosed",
         "title": "%command.github.removeClosed%",
         "category": "TodoForge"
@@ -720,6 +726,11 @@
           "group": "4_copy@1.6"
         },
         {
+          "command": "todoforge.github.viewIssue",
+          "when": "viewItem =~ /ticket/ && todoforge.githubApi",
+          "group": "4_copy@1.55"
+        },
+        {
           "command": "todoforge.revealInExplorer",
           "when": "viewItem =~ /^(match|markdown|code|file)/",
           "group": "4_copy@2"
@@ -787,6 +798,11 @@
         {
           "command": "todoforge.createGitHubIssue",
           "group": "2_state@3"
+        },
+        {
+          "command": "todoforge.github.viewIssue",
+          "group": "2_state@4",
+          "when": "todoforge.githubApi"
         },
         {
           "command": "todoforge.ai.explain",
@@ -862,6 +878,10 @@
         {
           "command": "todoforge.createGitHubIssue",
           "when": "todoforge.cursorOnTodo"
+        },
+        {
+          "command": "todoforge.github.viewIssue",
+          "when": "todoforge.cursorOnTodo && todoforge.githubApi"
         },
         {
           "command": "todoforge.github.createFromDraft",

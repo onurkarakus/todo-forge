@@ -12,7 +12,9 @@ import { setCheckboxLine } from "./features/checkbox";
 import { registerCodeActions } from "./features/codeActions";
 import { createIssueDrafts } from "./features/githubDraft";
 import { createGitHubIssue } from "./features/githubIssue";
+import { apiModeFor } from "./features/githubSession";
 import { createIssueSync } from "./features/githubSync";
+import { createIssueViews } from "./features/issueView";
 import { registerCompletion } from "./features/completion";
 import { createProblems } from "./features/diagnostics";
 import { applyMetadataToAll, insertTodo, pickDueDate, pickPriority, pickStatus, relativeDateEdits, removeTodo } from "./features/editing";
@@ -37,6 +39,7 @@ import { filterByQuery, queryNeedsBlame, sortMatches, type QueryContext } from "
 import { TodoTreeProvider, type PinEntry, type TreeDecorators } from "./tree/todoTreeProvider";
 import type { GroupBy, PinnedTodo, ScanMode, SortBy, TodoMatch } from "./types";
 import { errorMessage } from "./utils/errors";
+import { sameRepo } from "./utils/github";
 import { folderGlob } from "./utils/paths";
 import { ticketsOf } from "./utils/tickets";
 import { CELL_SCHEME, cellOf, documentOf, showNotebookMatch } from "./features/notebooks";
@@ -175,6 +178,7 @@ export const createController = (
     actions,
     ticketUrl: engine.settings.ticketUrl,
     status: match.kind === "tag" ? issueSync.statusOf(match) : undefined,
+    issueView: actions && match.kind === "tag" && apiModeFor(match.workspaceFolder ? vscode.Uri.file(match.workspaceFolder) : undefined),
   });
 
   const decorators: TreeDecorators = {
@@ -1043,6 +1047,38 @@ export const createController = (
   });
   register("todoforge.github.syncStatus", () => issueSync.sync({ silent: false }));
   register("todoforge.github.removeClosed", () => issueSync.removeClosed());
+  const issueViews = createIssueViews({
+    todosFor: async (repo, number) => {
+      const found: TodoMatch[] = [];
+      for (const match of engine.index.getAll()) {
+        const link = await issueSync.linkedIssue(match);
+        if (link && link.number === number && sameRepo(link.repo, repo)) {
+          found.push(match);
+        }
+      }
+      return found;
+    },
+    openTodo: (id) => openMatchById(id),
+  });
+  disposables.push(issueViews);
+  register("todoforge.github.viewIssue", async (arg: unknown) => {
+    const match = requireMatch(arg);
+    if (!match) {
+      return;
+    }
+    const link = await issueSync.linkedIssue(match);
+    if (!link) {
+      void vscode.window.showInformationMessage(
+        vscode.l10n.t("This TODO has no GitHub issue number. Create an issue for it first, or write the number like TODO: #12 …"),
+      );
+      return;
+    }
+    if (!apiModeFor(match.workspaceFolder ? vscode.Uri.file(match.workspaceFolder) : undefined)) {
+      void vscode.window.showInformationMessage(vscode.l10n.t("Set todoforge.github.mode to api to see issues inside VS Code."));
+      return;
+    }
+    await issueViews.show(link.repo, link.number);
+  });
   register("todoforge.exportJson", () => saveExport(treeToJson(visible), "json"));
   register("todoforge.ai.explain", async (arg: unknown) => {
     if (!engine.settings.aiEnabled) {

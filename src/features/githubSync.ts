@@ -39,6 +39,8 @@ export interface IssueSync extends vscode.Disposable {
   statusOf: (match: TodoMatch) => string | undefined;
   /** **Remove TODOs Whose Issues Are Closed…**: picks, confirms and removes. */
   removeClosed: () => Promise<void>;
+  /** The issue a TODO carries and the repository of its workspace folder. */
+  linkedIssue: (match: TodoMatch) => Promise<{ repo: GitHubRepo; number: number } | undefined>;
 }
 
 interface RepoState {
@@ -540,9 +542,16 @@ export const createIssueSync = (deps: IssueSyncDeps): IssueSync => {
     vscode.window.setStatusBarMessage(`$(trash) ${vscode.l10n.t("TodoForge removed {0} TODO(s).", removed)}`, 5000);
   };
 
+  const linkedIssue = async (match: TodoMatch): Promise<{ repo: GitHubRepo; number: number } | undefined> => {
+    const number = match.kind === "tag" ? linkedIssueNumber(match) : undefined;
+    const repo = number !== undefined ? await repoForFolder(match) : undefined;
+    return number !== undefined && repo ? { repo, number } : undefined;
+  };
+
   return {
     sync,
     removeClosed,
+    linkedIssue,
     statusOf: (match) => {
       const config = statusConfigFor(folderOf(match));
       if (overlay.size === 0) {
