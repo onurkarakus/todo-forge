@@ -16,6 +16,8 @@ export interface CardContext {
   pinned?: boolean;
   /** Adds command links (pin, snooze, priority, remove). */
   actions?: boolean;
+  /** `api` mode is on for the TODO's folder, so a `#42` can open in the issue view. */
+  issueView?: boolean;
   /** Template with ${token}, ${subTag} or ${tag}. Empty means only raw URLs are linked. */
   ticketUrl?: string;
   /** Work status from the `~status` marker (`doing`, `done`…). */
@@ -33,6 +35,7 @@ export const CARD_COMMANDS = [
   "todoforge.mute",
   "todoforge.openTicket",
   "todoforge.setStatus",
+  "todoforge.github.viewIssue",
 ];
 
 const commandLink = (title: string, command: string, args: unknown[]): string => {
@@ -106,6 +109,9 @@ export const todoCard = (match: TodoMatch, context: CardContext): vscode.Markdow
       }
       return `$(link) ${label}`;
     });
+    if (context.issueView && context.actions && tickets.some((ticket) => /^\d+$/.test(ticket.token))) {
+      links.push(commandLink(`$(issues) ${vscode.l10n.t("View issue in VS Code")}`, "todoforge.github.viewIssue", [match.id]));
+    }
     rows.push(links.join("  \n"));
   } else if (match.subTag) {
     rows.push(`$(link) ${escape(match.subTag)}`);

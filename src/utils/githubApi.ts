@@ -127,6 +127,69 @@ export interface ChangedIssues {
   issues: RemoteIssue[];
 }
 
+export interface IssueLabel {
+  name: string;
+  /** `rrggbb` without `#`. */
+  color: string;
+}
+
+/** An issue as the issue view shows it. */
+export interface IssueDetail {
+  number: number;
+  nodeId: string;
+  title: string;
+  /** HTML that GitHub rendered and sanitized. */
+  bodyHtml: string;
+  state: "open" | "closed";
+  /** `completed`, `not_planned` or `reopened`, when GitHub says. */
+  stateReason?: string;
+  url: string;
+  author: string;
+  createdAt: string;
+  labels: IssueLabel[];
+  assignees: string[];
+  milestone?: string;
+  comments: number;
+  isPullRequest: boolean;
+}
+
+export type TimelineKind =
+  | "commented"
+  | "labeled"
+  | "unlabeled"
+  | "closed"
+  | "reopened"
+  | "assigned"
+  | "unassigned"
+  | "milestoned"
+  | "demilestoned"
+  | "renamed"
+  | "referenced"
+  | "cross-referenced";
+
+export interface TimelineEvent {
+  kind: TimelineKind;
+  actor: string;
+  createdAt: string;
+  /** A comment's HTML, rendered and sanitized by GitHub. */
+  bodyHtml?: string;
+  label?: IssueLabel;
+  assignee?: string;
+  milestone?: string;
+  rename?: { from: string; to: string };
+  /** Short commit id for `referenced`. */
+  commit?: string;
+  /** The issue or pull request that mentions this one, for `cross-referenced`. */
+  source?: { number: number; title: string; url: string; isPullRequest: boolean; state: string; repository: string };
+}
+
+/** The issue's projects (with their Status), sub-issue progress and parent. */
+export interface IssueProjectInfo {
+  projects: { title: string; url: string; status?: string }[];
+  subIssues?: { total: number; completed: number };
+  parent?: { number: number; title: string };
+}
+
 export interface GitHubClient {
   createIssue(issue: NewIssue): Promise<CreatedIssue>;
   listLabels(): Promise<Label[]>;
@@ -155,6 +218,12 @@ export interface GitHubClient {
   setIssueState(number: number, closed: boolean): Promise<void>;
   /** Replaces the issue's assignees; an empty list unassigns everyone. */
   setAssignees(number: number, logins: readonly string[]): Promise<void>;
+  /** The issue with its body rendered as HTML. */
+  getIssue(number: number): Promise<IssueDetail>;
+  /** Comments and the events the issue view shows, oldest first; up to three pages. */
+  timeline(number: number): Promise<TimelineEvent[]>;
+  /** Projects, sub-issue progress and parent. Needs the `project` scope for projects. */
+  issueProjects(nodeId: string): Promise<IssueProjectInfo>;
   clearDate(projectId: string, itemId: string, fieldId: string): Promise<void>;
 }
 
@@ -349,12 +418,12 @@ export const createGitHubClient = (repo: GitHubRepo, token: string, transport: T
     );
   };
 
-  /** Every page of a list, up to MAX_PAGES. */
-  const listAll = async (path: string): Promise<Record<string, unknown>[]> => {
+  /** Every page of a list, up to `pages`. */
+  const listAll = async (path: string, pages = MAX_PAGES, extra: Record<string, string> = {}): Promise<Record<string, unknown>[]> => {
     const all: Record<string, unknown>[] = [];
     const join = path.includes("?") ? "&" : "?";
-    for (let page = 1; page <= MAX_PAGES; page += 1) {
-      const response = await send("GET", rest(`${path}${join}per_page=100&page=${page}`));
+    for (let page = 1; page <= pages; page += 1) {
+      const response = await send("GET", rest(`${path}${join}per_page=100&page=${page}`), undefined, extra);
       const items = parseJson(response.body);
       if (!Array.isArray(items)) {
         break;
@@ -525,6 +594,50 @@ export const createGitHubClient = (repo: GitHubRepo, token: string, transport: T
     setIssueState: async (number, closed) => {
       await send("PATCH", rest(`/issues/${number}`), closed ? { state: "closed", state_reason: "completed" } : { state: "open", state_reason: "reopened" });
     },
+    getIssue: async (number) => {
+      const response = await send("GET", rest(`/issues/${number}`), undefined, { Accept: FULL_JSON });
+      return issueDetailFrom(parseJson(response.body));
+    },
+    timeline: async (number) =>
+      (await listAll(`/issues/${number}/timeline`, 3, { Accept: FULL_JSON })).flatMap((item) => {
+        const event = timelineEventFrom(item);
+        return event ? [event] : [];
+      }),
+    issueProjects: async (nodeId) => {
+      const data = await graphql(
+        `query($id: ID!) {
+          node(id: $id) {
+            ... on Issue {
+              subIssuesSummary { total completed }
+              parent { number title }
+              projectItems(first: 10) {
+                nodes {
+                  project { title url }
+                  fieldValueByName(name: "Status") { ... on ProjectV2ItemFieldSingleSelectValue { name } }
+                }
+              }
+            }
+          }
+        }`,
+        { id: nodeId },
+      );
+      const node = asRecord(data.node);
+      const items = asRecord(node.projectItems).nodes;
+      const summary = asRecord(node.subIssuesSummary);
+      const parent = asRecord(node.parent);
+      return {
+        projects: (Array.isArray(items) ? items : []).map(asRecord).map((item) => {
+          const project = asRecord(item.project);
+          const status = asRecord(item.fieldValueByName).name;
+          return { title: text(project.title), url: text(project.url), status: typeof status === "string" ? status : undefined };
+        }),
+        subIssues:
+          typeof summary.total === "number" && summary.total > 0
+            ? { total: summary.total, completed: typeof summary.completed === "number" ? summary.completed : 0 }
+            : undefined,
+        parent: typeof parent.number === "number" ? { number: parent.number, title: text(parent.title) } : undefined,
+      };
+    },
     setAssignees: async (number, logins) => {
       await send("PATCH", rest(`/issues/${number}`), { assignees: [...logins] });
     },
@@ -572,4 +685,109 @@ export const quickLabels = (
     add(tagLabel);
   }
   return result;
+};
+
+/** Asks GitHub for both the Markdown and its rendered, sanitized HTML. */
+const FULL_JSON = "application/vnd.github.full+json";
+
+const text = (value: unknown): string => (typeof value === "string" ? value : "");
+
+const labelOf = (value: unknown): IssueLabel | undefined => {
+  const label = asRecord(value);
+  return typeof label.name === "string" ? { name: label.name, color: text(label.color) } : undefined;
+};
+
+export const issueDetailFrom = (value: unknown): IssueDetail => {
+  const issue = asRecord(value);
+  if (typeof issue.number !== "number") {
+    throw new GitHubApiError("server", "GitHub did not return the issue.");
+  }
+  const milestone = asRecord(issue.milestone);
+  return {
+    number: issue.number,
+    nodeId: text(issue.node_id),
+    title: text(issue.title),
+    bodyHtml: text(issue.body_html),
+    state: issue.state === "closed" ? "closed" : "open",
+    stateReason: typeof issue.state_reason === "string" ? issue.state_reason : undefined,
+    url: text(issue.html_url),
+    author: text(asRecord(issue.user).login),
+    createdAt: text(issue.created_at),
+    labels: (Array.isArray(issue.labels) ? issue.labels : []).flatMap((item) => {
+      const label = labelOf(item);
+      return label ? [label] : [];
+    }),
+    assignees: loginsOf(issue.assignees),
+    milestone: typeof milestone.title === "string" ? milestone.title : undefined,
+    comments: typeof issue.comments === "number" ? issue.comments : 0,
+    isPullRequest: issue.pull_request !== undefined,
+  };
+};
+
+const TIMELINE_KINDS = new Set<string>([
+  "commented",
+  "labeled",
+  "unlabeled",
+  "closed",
+  "reopened",
+  "assigned",
+  "unassigned",
+  "milestoned",
+  "demilestoned",
+  "renamed",
+  "referenced",
+  "cross-referenced",
+]);
+
+/** One timeline entry; undefined for events the view does not show. */
+export const timelineEventFrom = (value: Record<string, unknown>): TimelineEvent | undefined => {
+  const kind = text(value.event);
+  if (!TIMELINE_KINDS.has(kind)) {
+    return undefined;
+  }
+  const event: TimelineEvent = {
+    kind: kind as TimelineKind,
+    actor: text(asRecord(value.actor).login) || text(asRecord(value.user).login),
+    createdAt: text(value.created_at) || text(value.updated_at),
+  };
+  switch (kind) {
+    case "commented":
+      event.bodyHtml = text(value.body_html);
+      break;
+    case "labeled":
+    case "unlabeled":
+      event.label = labelOf(value.label);
+      break;
+    case "assigned":
+    case "unassigned":
+      event.assignee = text(asRecord(value.assignee).login);
+      break;
+    case "milestoned":
+    case "demilestoned":
+      event.milestone = text(asRecord(value.milestone).title);
+      break;
+    case "renamed": {
+      const rename = asRecord(value.rename);
+      event.rename = { from: text(rename.from), to: text(rename.to) };
+      break;
+    }
+    case "referenced":
+      event.commit = text(value.commit_id).slice(0, 7);
+      break;
+    case "cross-referenced": {
+      const issue = asRecord(asRecord(value.source).issue);
+      if (typeof issue.number === "number") {
+        event.source = {
+          number: issue.number,
+          title: text(issue.title),
+          url: text(issue.html_url),
+          isPullRequest: issue.pull_request !== undefined,
+          state: typeof asRecord(issue.pull_request).merged_at === "string" ? "merged" : text(issue.state),
+          repository: text(asRecord(issue.repository).full_name),
+        };
+      }
+      break;
+    }
+  }
+  return event;
 };
