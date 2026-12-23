@@ -46,6 +46,9 @@ const fakeClient = (failAt?: { call: number; error: Error }): { client: GitHubCl
     setIssueState: async () => undefined,
     setAssignees: async () => undefined,
     clearDate: async () => undefined,
+    getIssue: () => Promise.reject(new Error("not used")),
+    timeline: async () => [],
+    issueProjects: async () => ({ projects: [] }),
   };
   return { client, calls };
 };

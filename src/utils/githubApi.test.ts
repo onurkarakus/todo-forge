@@ -7,9 +7,11 @@ import {
   createGitHubClient,
   errorFromResponse,
   GitHubApiError,
+  issueDetailFrom,
   parseProject,
   projectInfoFrom,
   quickLabels,
+  timelineEventFrom,
   type HttpRequest,
   type HttpResponse,
 } from "./githubApi";
@@ -253,6 +255,90 @@ describe("github api", () => {
     await client.clearDate("PVT_1", "PVTI_4", "F_due");
     assert.deepEqual(JSON.parse(requests[0]?.body ?? "{}"), { assignees: [] });
     assert.match(String(JSON.parse(requests[1]?.body ?? "{}").query), /clearProjectV2ItemFieldValue/);
+  });
+
+  it("reads an issue with its rendered body", async () => {
+    const { requests, transport } = fake([
+      ok({
+        number: 42,
+        node_id: "I_42",
+        title: "Cache the config",
+        body: "**bold**",
+        body_html: "<p><strong>bold</strong></p>",
+        state: "closed",
+        state_reason: "completed",
+        html_url: "https://github.com/octo/repo/issues/42",
+        user: { login: "onur" },
+        created_at: "2026-12-20T10:00:00Z",
+        labels: [{ name: "perf", color: "ededed" }, { nope: true }],
+        assignees: [{ login: "ayse" }],
+        milestone: { number: 3, title: "v1.7" },
+        comments: 2,
+      }),
+    ]);
+    const issue = await createGitHubClient(repo, "t", transport, "ua").getIssue(42);
+    assert.equal(requests[0]?.headers.Accept, "application/vnd.github.full+json");
+    assert.deepEqual(issue, {
+      number: 42,
+      nodeId: "I_42",
+      title: "Cache the config",
+      bodyHtml: "<p><strong>bold</strong></p>",
+      state: "closed",
+      stateReason: "completed",
+      url: "https://github.com/octo/repo/issues/42",
+      author: "onur",
+      createdAt: "2026-12-20T10:00:00Z",
+      labels: [{ name: "perf", color: "ededed" }],
+      assignees: ["ayse"],
+      milestone: "v1.7",
+      comments: 2,
+      isPullRequest: false,
+    });
+    assert.throws(() => issueDetailFrom({}), GitHubApiError);
+  });
+
+  it("keeps the timeline events the view shows and drops the rest", async () => {
+    const { requests, transport } = fake([
+      ok([
+        { event: "commented", user: { login: "ayse" }, created_at: "c1", body_html: "<p>hi</p>" },
+        { event: "subscribed", actor: { login: "x" } },
+        { event: "labeled", actor: { login: "onur" }, created_at: "c2", label: { name: "bug", color: "d73a4a" } },
+        {
+          event: "cross-referenced",
+          actor: { login: "onur" },
+          created_at: "c3",
+          source: { issue: { number: 7, title: "Fix", html_url: "u", pull_request: { merged_at: "m" }, state: "closed", repository: { full_name: "octo/repo" } } },
+        },
+        { event: "referenced", actor: { login: "onur" }, created_at: "c4", commit_id: "abcdef1234" },
+      ]),
+    ]);
+    const events = await createGitHubClient(repo, "t", transport, "ua").timeline(42);
+    assert.match(requests[0]?.url ?? "", /\/issues\/42\/timeline\?per_page=100&page=1$/);
+    assert.deepEqual(events.map((event) => event.kind), ["commented", "labeled", "cross-referenced", "referenced"]);
+    assert.equal(events[0]?.bodyHtml, "<p>hi</p>");
+    assert.equal(events[0]?.actor, "ayse");
+    assert.deepEqual(events[2]?.source, { number: 7, title: "Fix", url: "u", isPullRequest: true, state: "merged", repository: "octo/repo" });
+    assert.equal(events[3]?.commit, "abcdef1");
+    assert.equal(timelineEventFrom({ event: "renamed", rename: { from: "a", to: "b" } })?.rename?.to, "b");
+  });
+
+  it("reads an issue's projects, sub-issue progress and parent", async () => {
+    const { transport } = fake([
+      ok({
+        data: {
+          node: {
+            subIssuesSummary: { total: 3, completed: 1 },
+            parent: { number: 1, title: "Epic" },
+            projectItems: { nodes: [{ project: { title: "Roadmap", url: "p" }, fieldValueByName: { name: "In progress" } }] },
+          },
+        },
+      }),
+    ]);
+    assert.deepEqual(await createGitHubClient(repo, "t", transport, "ua").issueProjects("I_42"), {
+      projects: [{ title: "Roadmap", url: "p", status: "In progress" }],
+      subIssues: { total: 3, completed: 1 },
+      parent: { number: 1, title: "Epic" },
+    });
   });
 
   it("turns error answers into typed errors, rate limits with a reset time", () => {
