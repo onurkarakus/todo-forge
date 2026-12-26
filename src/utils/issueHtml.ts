@@ -1,5 +1,5 @@
 /**
- * HTML for the read-only issue view. Pure, so it is tested without VS Code.
+ * HTML for the issue view. Pure, so it is tested without VS Code.
  *
  * Every text from GitHub is escaped. Issue and comment bodies are the HTML
  * GitHub rendered and sanitized; they are cleaned again here, and the page's
@@ -51,6 +51,10 @@ const cleanTag = (closing: string, name: string, rest: string): string => {
     const value = found[2] ?? found[3] ?? found[4] ?? "";
     // Event handlers and inline styles never pass; links and images only to safe places.
     if (attr.startsWith("on") || attr === "style" || attr === "srcdoc" || attr === "formaction") {
+      continue;
+    }
+    // The page's own buttons are found by data attributes and ids, so a body may not carry them.
+    if (attr.startsWith("data-") || ((attr === "id" || attr === "name") && !value.startsWith("user-content-"))) {
       continue;
     }
     if (URL_ATTRIBUTES.has(attr) && !safeUrl(attr, value)) {
@@ -117,18 +121,46 @@ button.link { background: none; border: none; color: var(--vscode-textLink-foreg
 .event { border-left: 2px solid var(--vscode-panel-border); padding: 4px 0 8px 12px; margin-left: 8px; }
 .side section { border-bottom: 1px solid var(--vscode-panel-border); padding: 8px 0 12px; }
 .side h3 { font-size: 12px; margin: 0 0 6px; color: var(--vscode-descriptionForeground); }
+button.primary { color: var(--vscode-button-foreground); background: var(--vscode-button-background); }
+button.primary:hover { background: var(--vscode-button-hoverBackground); }
+button:disabled { opacity: .5; cursor: default; }
+textarea { box-sizing: border-box; width: 100%; min-height: 110px; resize: vertical; font-family: var(--vscode-editor-font-family); font-size: var(--vscode-editor-font-size); color: var(--vscode-input-foreground); background: var(--vscode-input-background); border: 1px solid var(--vscode-input-border, var(--vscode-panel-border)); border-radius: 3px; padding: 6px 8px; }
+textarea:focus { outline: 1px solid var(--vscode-focusBorder); }
+.composer { margin: 16px 0; }
+.composer .toolbar { justify-content: flex-end; }
+.hidden { display: none; }
+.banner { border: 1px solid var(--vscode-inputValidation-errorBorder, var(--vscode-errorForeground)); border-radius: 4px; padding: 6px 10px; margin: 8px 0; }
 `;
 
-/** The view's only script: paints label colors and sends button clicks to the extension. */
+/**
+ * The view's only script: paints label colors, shows and hides the editors,
+ * and sends button clicks (with a text box's text) to the extension. While a
+ * change is on its way every button is off, so a comment is never sent twice.
+ */
 const SCRIPT = `
 const vscode = acquireVsCodeApi();
 for (const el of document.querySelectorAll('[data-bg]')) { el.style.backgroundColor = '#' + el.dataset.bg; el.style.color = el.dataset.fg; }
+const setBusy = (busy) => { for (const button of document.querySelectorAll('button')) { button.disabled = busy; } };
 document.addEventListener('click', (event) => {
   const target = event.target.closest('[data-action]');
-  if (!target) { return; }
+  if (!target || target.disabled) { return; }
   event.preventDefault();
-  vscode.postMessage({ type: target.dataset.action, value: target.dataset.value });
+  if (target.dataset.action === 'toggle') {
+    const parts = target.dataset.value.split(' ').map((id) => document.getElementById(id)).filter(Boolean);
+    for (const part of parts) { part.classList.toggle('hidden'); }
+    parts.find((part) => !part.classList.contains('hidden'))?.querySelector('textarea')?.focus();
+    return;
+  }
+  const input = target.dataset.input ? document.getElementById(target.dataset.input) : undefined;
+  if (input && target.dataset.action === 'comment' && !input.value.trim()) { input.focus(); return; }
+  if (target.dataset.send !== 'local') { setBusy(true); }
+  vscode.postMessage({ type: target.dataset.action, value: target.dataset.value, text: input ? input.value : undefined });
 });
+document.addEventListener('keydown', (event) => {
+  const box = event.target.closest('textarea[data-submit]');
+  if (box && event.key === 'Enter' && (event.ctrlKey || event.metaKey)) { event.preventDefault(); document.getElementById(box.dataset.submit)?.click(); }
+});
+window.addEventListener('message', (event) => { if (event.data && event.data.type === 'busy') { setBusy(Boolean(event.data.value)); } });
 `;
 
 export const pageShell = (options: { nonce: string; cspSource: string; title: string; body: string }): string => `<!DOCTYPE html>
@@ -153,6 +185,10 @@ export interface IssueViewData {
   projects?: IssueProjectInfo;
   /** TODOs in this workspace that carry the issue number. */
   todos: readonly { id: string; label: string; where: string }[];
+  /** Shows the buttons that change the issue. */
+  editable?: boolean;
+  /** A change that failed, shown above the issue. */
+  error?: string;
 }
 
 const eventLine = (event: TimelineEvent, s: Strings): string => {
@@ -198,21 +234,43 @@ const none = (s: Strings): string => `<span class="muted">${e(s.noneYet)}</span>
 /** The page body: title, state and toolbar, description, timeline and the sidebar. */
 export const renderIssueBody = (data: IssueViewData, s: Strings): string => {
   const { issue } = data;
+  const editable = data.editable === true;
+  const pencil = (action: string, label: string): string =>
+    editable ? ` <button class="link" data-action="${action}" title="${e(label)}" aria-label="${e(label)}">✎</button>` : "";
   const reason = issue.state === "closed" && issue.stateReason === "not_planned" ? "not_planned" : issue.state;
   const badge = `<span class="badge ${reason}">${e(issue.state === "open" ? s.open : reason === "not_planned" ? s.notPlanned : s.closed)}</span>`;
   const head = `<header class="issue-head">
   <h1>${e(issue.title)} <span class="number">#${issue.number}</span></h1>
   <div class="toolbar">${badge}
     <span class="muted">${e(s.openedBy)} <strong>${e(issue.author)}</strong> ${time(issue.createdAt)} · ${issue.comments} ${e(s.comments)}</span>
+    ${editable ? `<button class="link" data-action="editTitle">✎ ${e(s.editTitle)}</button>` : ""}
     <button class="link" data-action="copyLink">${e(s.copyLink)}</button>
     <button class="link" data-action="openOnGitHub">${e(s.openOnGitHub)}</button>
     <button data-action="refresh">⟳ ${e(s.refresh)}</button>
   </div>
 </header>`;
+  const bodyEditor = editable
+    ? `<div id="body-edit" class="hidden"><div class="composer">
+    <textarea id="body-text" data-submit="save-body" aria-label="${e(s.description)}">${e(issue.body)}</textarea>
+    <div class="toolbar"><button data-action="toggle" data-send="local" data-value="body-view body-edit">${e(s.cancel)}</button><button class="primary" id="save-body" data-action="saveBody" data-input="body-text">${e(s.save)}</button></div>
+  </div></div>`
+    : "";
   const body = `<article class="comment">
-  <header><strong>${e(issue.author)}</strong> ${time(issue.createdAt)}</header>
-  <div class="markdown-body">${issue.bodyHtml ? sanitizeHtml(issue.bodyHtml) : `<p class="muted">${e(s.noDescription)}</p>`}</div>
+  <header><strong>${e(issue.author)}</strong> ${time(issue.createdAt)}${editable ? ` <button class="link" data-action="toggle" data-send="local" data-value="body-view body-edit">${e(s.edit)}</button>` : ""}</header>
+  <div id="body-view" class="markdown-body">${issue.bodyHtml ? sanitizeHtml(issue.bodyHtml) : `<p class="muted">${e(s.noDescription)}</p>`}</div>
+  ${bodyEditor}
 </article>`;
+  const stateButtons =
+    issue.state === "open"
+      ? `<button data-action="setState" data-value="not_planned">${e(s.closeNotPlanned)}</button><button data-action="setState" data-value="closed">${e(s.closeIssue)}</button>`
+      : `<button data-action="setState" data-value="open">${e(s.reopenIssue)}</button>`;
+  const composer = editable
+    ? `<div class="composer">
+  <textarea id="comment-text" data-submit="send-comment" placeholder="${e(s.commentPlaceholder)}" aria-label="${e(s.comment)}"></textarea>
+  <div class="toolbar">${stateButtons}<button class="primary" id="send-comment" data-action="comment" data-input="comment-text">${e(s.comment)}</button></div>
+</div>`
+    : "";
+  const error = data.error ? `<div class="banner error" role="alert">${e(data.error)}</div>` : "";
   const timeline = data.timeline.map((event) => eventLine(event, s)).join("\n");
   const projects = data.projects
     ? data.projects.projects.length > 0
@@ -237,13 +295,13 @@ export const renderIssueBody = (data: IssueViewData, s: Strings): string => {
           .join("")}</section>`
       : "";
   const side = `<aside class="side">
-  <section><h3>${e(s.assignees)}</h3>${issue.assignees.length > 0 ? issue.assignees.map((login) => `<div>${e(login)}</div>`).join("") : none(s)}</section>
-  <section><h3>${e(s.labels)}</h3>${issue.labels.length > 0 ? issue.labels.map(labelChip).join("") : none(s)}</section>
+  <section><h3>${e(s.assignees)}${pencil("editAssignees", s.editAssignees ?? "")}</h3>${issue.assignees.length > 0 ? issue.assignees.map((login) => `<div>${e(login)}</div>`).join("") : none(s)}</section>
+  <section><h3>${e(s.labels)}${pencil("editLabels", s.editLabels ?? "")}</h3>${issue.labels.length > 0 ? issue.labels.map(labelChip).join("") : none(s)}</section>
   <section><h3>${e(s.projects)}</h3>${projects}</section>
-  <section><h3>${e(s.milestone)}</h3>${issue.milestone ? e(issue.milestone) : none(s)}</section>
+  <section><h3>${e(s.milestone)}${pencil("editMilestone", s.editMilestone ?? "")}</h3>${issue.milestone ? e(issue.milestone) : none(s)}</section>
   ${subIssues}${parent}${todos}
 </aside>`;
-  return `${head}<div class="layout"><main>${body}${timeline}</main>${side}</div>`;
+  return `${head}${error}<div class="layout"><main>${body}${timeline}${composer}</main>${side}</div>`;
 };
 
 /** A short page for loading, sign-in and errors, with one button. */
