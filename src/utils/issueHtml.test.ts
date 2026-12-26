@@ -10,6 +10,7 @@ const issue: IssueDetail = {
   number: 42,
   nodeId: "I_42",
   title: "Cache <the> \"config\"",
+  body: "Body",
   bodyHtml: "<p>Body</p>",
   state: "open",
   url: "https://github.com/octo/repo/issues/42",
