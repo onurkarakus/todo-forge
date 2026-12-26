@@ -6,7 +6,8 @@ import { configuredProject } from "./githubProject";
 import { clientFor, describeError } from "./githubSession";
 
 import { logError } from "../logger";
-import { columnField, filterBoard, groupBoard, issueTarget, sameHostUrl, tableColumns, type BoardViewKind } from "../utils/board";
+import { todayIso } from "../syntax/metadata";
+import { columnField, filterBoard, groupBoard, groupChoices, issueTarget, sameHostUrl, tableColumns, timelineModel, type BoardViewKind } from "../utils/board";
 import { renderBoardContent, renderBoardPage, type BoardViewData } from "../utils/boardHtml";
 import type { GitHubRepo } from "../utils/github";
 import { parseProject, type Board } from "../utils/githubApi";
@@ -14,7 +15,8 @@ import { pageShell, renderMessage, type Strings } from "../utils/issueHtml";
 
 /**
  * **Open GitHub Project Board**: a read-only view of a GitHub project
- * (Projects v2) as columns or a table, with a filter. An issue opens in the
+ * (Projects v2) as columns, a table or a timeline with date bars and a Today
+ * line, with a filter and grouping by status, iteration or milestone. An issue opens in the
  * issue view; a pull request on GitHub. Read once when opened and again on
  * Refresh; filtering and switching views need no request.
  */
@@ -44,7 +46,21 @@ export const boardStrings = (): Strings => ({
   closed: vscode.l10n.t("Closed"),
   merged: vscode.l10n.t("Merged"),
   draft: vscode.l10n.t("Draft"),
+  timelineView: vscode.l10n.t("Timeline"),
+  groupBy: vscode.l10n.t("Group by"),
+  noGrouping: vscode.l10n.t("No grouping"),
+  milestone: vscode.l10n.t("Milestone"),
+  today: vscode.l10n.t("Today"),
+  noDates: vscode.l10n.t('No item has a date. Add date fields such as "Start date" and "Target date", or an iteration, to the project to see a timeline.'),
+  datesFrom: vscode.l10n.t("Dates from:"),
+  undated: vscode.l10n.t("{0} items without a date are not shown."),
 });
+
+/** Short month names in VS Code's language, with the year. */
+const monthName = (): ((month: number, year: number) => string) => {
+  const format = new Intl.DateTimeFormat(vscode.env.language, { month: "short", year: "numeric", timeZone: "UTC" });
+  return (month, year) => format.format(new Date(Date.UTC(year, month, 1)));
+};
 
 const nonce = (): string => randomBytes(16).toString("base64");
 
@@ -55,20 +71,27 @@ export const createProjectBoard = (deps: ProjectBoardDeps): { show: () => Promis
   let project: { owner: string; number: number } | undefined;
   let view: BoardViewKind = "board";
   let filter = "";
+  /** Undefined until the project is read: then Status, as on GitHub. */
+  let groupBy: string | undefined;
   let error: string | undefined;
 
   const model = (): BoardViewData => {
     const fields = board?.fields ?? [];
     const items = board?.items ?? [];
     const shown = filterBoard(items, filter);
-    const groupBy = columnField(fields);
+    const choices = groupChoices(fields);
+    if (groupBy === undefined || !choices.includes(groupBy)) {
+      groupBy = columnField(fields) ?? "none";
+    }
     return {
       title: board?.title || (project ? `${project.owner}/${project.number}` : ""),
       url: board?.url ?? "",
       view,
       filter,
       groupBy,
+      groupChoices: choices,
       groups: groupBoard(shown, groupBy, fields),
+      timeline: view === "timeline" ? timelineModel(shown, fields, todayIso(), monthName()) : undefined,
       columns: tableColumns(fields),
       total: items.length,
       shown: shown.length,
@@ -146,13 +169,17 @@ export const createProjectBoard = (deps: ProjectBoardDeps): { show: () => Promis
     const value = typeof message.value === "string" ? message.value : "";
     switch (message.type) {
       case "tab":
-        if (value === "board" || value === "table") {
+        if (value === "board" || value === "table" || value === "timeline") {
           view = value;
           paintPage();
         }
         break;
       case "filter":
         filter = typeof message.text === "string" ? message.text : "";
+        void panel?.webview.postMessage({ type: "content", html: renderBoardContent(model(), boardStrings()) });
+        break;
+      case "group":
+        groupBy = value || "none";
         void panel?.webview.postMessage({ type: "content", html: renderBoardContent(model(), boardStrings()) });
         break;
       case "refresh":
@@ -215,6 +242,7 @@ export const createProjectBoard = (deps: ProjectBoardDeps): { show: () => Promis
     if (changed || !board) {
       board = undefined;
       filter = "";
+      groupBy = undefined;
       paint(renderMessage(vscode.l10n.t("Loading the project…"), undefined));
       await load();
     }

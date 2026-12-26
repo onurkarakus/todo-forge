@@ -146,6 +146,21 @@ table { border-collapse: collapse; width: 100%; }
 th, td { text-align: left; padding: 4px 8px; border-bottom: 1px solid var(--vscode-panel-border); vertical-align: top; }
 tr.item { cursor: pointer; } tr.item:hover, tr.item:focus { background: var(--vscode-list-hoverBackground); outline: none; }
 tr.group th { background: var(--vscode-sideBarSectionHeader-background, rgba(128,128,128,.1)); }
+select { font: inherit; color: var(--vscode-dropdown-foreground); background: var(--vscode-dropdown-background); border: 1px solid var(--vscode-dropdown-border, var(--vscode-panel-border)); border-radius: 3px; padding: 2px 4px; }
+.timeline { position: relative; }
+.chart { position: relative; margin-left: 260px; height: 22px; }
+.months { position: relative; height: 22px; border-bottom: 1px solid var(--vscode-panel-border); }
+.month { position: absolute; top: 0; font-size: 12px; color: var(--vscode-descriptionForeground); border-left: 1px solid var(--vscode-panel-border); padding-left: 4px; box-sizing: border-box; overflow: hidden; white-space: nowrap; }
+.trow { display: grid; grid-template-columns: 260px 1fr; align-items: center; min-height: 28px; border-bottom: 1px solid var(--vscode-panel-border); }
+.trow .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-right: 8px; cursor: pointer; }
+.track { position: relative; height: 18px; }
+.bar { position: absolute; top: 2px; height: 14px; border-radius: 7px; background: var(--vscode-charts-blue, #3794ff); cursor: pointer; min-width: 6px; }
+.bar.closed, .bar.merged { background: var(--vscode-charts-purple, #8250df); } .bar.single { width: 10px; margin-left: -5px; }
+.today-line { position: absolute; top: 0; bottom: 0; width: 0; border-left: 2px solid var(--vscode-charts-red, #f14c4c); pointer-events: none; z-index: 1; }
+.today-line span { position: absolute; top: 0; left: 4px; font-size: 11px; color: var(--vscode-charts-red, #f14c4c); }
+.tgroup { font-weight: 600; padding: 10px 0 4px; }
+.tbody { position: relative; }
+.overlay { position: absolute; top: 0; bottom: 0; left: 260px; right: 0; pointer-events: none; }
 .banner { border: 1px solid var(--vscode-inputValidation-errorBorder, var(--vscode-errorForeground)); border-radius: 4px; padding: 6px 10px; margin: 8px 0; }
 `;
 
@@ -158,6 +173,8 @@ const SCRIPT = `
 const vscode = acquireVsCodeApi();
 const paint = () => {
   for (const el of document.querySelectorAll('[data-bg]')) { el.style.backgroundColor = '#' + el.dataset.bg; el.style.color = el.dataset.fg; }
+  for (const el of document.querySelectorAll('[data-left]')) { el.style.left = el.dataset.left + '%'; }
+  for (const el of document.querySelectorAll('[data-width]')) { el.style.width = el.dataset.width + '%'; }
 };
 paint();
 const setBusy = (busy) => { for (const button of document.querySelectorAll('button')) { button.disabled = busy; } };
@@ -175,6 +192,9 @@ document.addEventListener('click', (event) => {
   if (input && target.dataset.action === 'comment' && !input.value.trim()) { input.focus(); return; }
   if (target.dataset.send !== 'local') { setBusy(true); }
   vscode.postMessage({ type: target.dataset.action, value: target.dataset.value, text: input ? input.value : undefined });
+});
+document.addEventListener('change', (event) => {
+  if (event.target.id === 'group') { vscode.postMessage({ type: 'group', value: event.target.value }); }
 });
 let filterTimer;
 document.addEventListener('input', (event) => {

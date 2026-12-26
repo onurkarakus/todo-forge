@@ -1,13 +1,17 @@
 import assert from "node:assert/strict";
 import { describe, it } from "mocha";
 
-import { groupBoard } from "./board";
+import { groupBoard, timelineModel } from "./board";
 import { renderBoardContent, renderBoardPage, type BoardViewData } from "./boardHtml";
 import type { BoardField, BoardItem } from "./githubApi";
 
-const s = new Proxy({}, { get: (_target, key) => (key === "showing" ? "{0} of {1}" : key === "noValue" ? "No {0}" : `[${String(key)}]`) }) as Record<string, string>;
+const s = new Proxy({}, { get: (_target, key) => (key === "showing" ? "{0} of {1}" : key === "noValue" ? "No {0}" : key === "undated" ? "{0} undated" : `[${String(key)}]`) }) as Record<string, string>;
 
-const fields: BoardField[] = [{ name: "Status", type: "singleSelect", options: ["Todo", "Done"] }];
+const fields: BoardField[] = [
+  { name: "Status", type: "singleSelect", options: ["Todo", "Done"] },
+  { name: "Start date", type: "date" },
+  { name: "Target date", type: "date" },
+];
 
 const items: BoardItem[] = [
   {
@@ -20,7 +24,7 @@ const items: BoardItem[] = [
     repository: "o/r",
     assignees: ["ayse"],
     labels: [{ name: "bug", color: "d73a4a" }],
-    fields: { Status: "Todo", Points: "<3>" },
+    fields: { Status: "Todo", Points: "<3>", "Start date": "2026-12-01", "Target date": "2026-12-10" },
   },
   { id: "2", number: 8, title: "PR", url: "https://github.com/o/r/pull/8", state: "merged", isPullRequest: true, repository: "o/r", assignees: [], labels: [], fields: { Status: "Done" } },
   { id: "3", title: "Idea", url: "", state: "draft", isPullRequest: false, repository: "", assignees: [], labels: [], fields: {} },
@@ -85,5 +89,38 @@ describe("project board html", () => {
     assert.ok(page.includes('data-value="board" aria-selected="false"'));
     assert.ok(page.includes('id="filter" type="search" value="status:Done"'));
     assert.ok(page.includes('<div id="root">'));
+  });
+
+  it("offers the grouping choices with the current one selected", () => {
+    const page = renderBoardPage(data({ groupChoices: ["Status", "Sprint", "milestone", "none"] }), s);
+    assert.ok(page.includes('<option value="Status" selected>Status</option>'));
+    assert.ok(page.includes('<option value="milestone">[milestone]</option>'));
+    assert.ok(page.includes('<option value="none">[noGrouping]</option>'));
+    assert.ok(page.includes('data-value="timeline" aria-selected="false"'));
+    assert.ok(!renderBoardPage(data(), s).includes("<select"));
+  });
+
+  it("puts every item in one column or table without grouping", () => {
+    const html = renderBoardContent(data({ groupBy: "none", groups: groupBoard(items, "none", fields) }), s);
+    assert.ok(/<span>\[allItems\]<\/span><span class="count">3<\/span>/.test(html));
+    assert.ok(!renderBoardContent(data({ view: "table", groupBy: "none", groups: groupBoard(items, "none", fields) }), s).includes('class="group"'));
+  });
+
+  it("draws timeline bars by group with months, a Today line and the undated count", () => {
+    const timeline = timelineModel(items, fields, "2026-12-14", (month, year) => `M${month + 1} ${year}`);
+    const html = renderBoardContent(data({ view: "timeline", timeline }), s);
+    assert.ok(html.includes("[datesFrom] Start date → Target date"));
+    assert.ok(html.includes('<span class="month" data-left="0" data-width="100">M12 2026</span>'));
+    assert.ok(html.includes('<span class="bar open" data-left="0" data-width="32.26" title="2026-12-01 → 2026-12-10"'));
+    assert.ok(html.includes('<span class="today-line" data-left="41.94">'));
+    assert.ok(html.includes('<div class="tgroup">Todo <span class="count">1</span></div>'));
+    assert.ok(!html.includes('<div class="tgroup">Done'), "a group with no dated item has no heading");
+    assert.ok(html.includes("2 undated"));
+    assert.ok(html.includes("Fix &lt;b&gt;it&lt;/b&gt;"));
+  });
+
+  it("explains how to get a timeline when nothing has a date", () => {
+    const timeline = timelineModel(items, [], "2026-12-14", String);
+    assert.ok(renderBoardContent(data({ view: "timeline", timeline }), s).includes("[noDates]"));
   });
 });
