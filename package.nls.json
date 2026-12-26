@@ -164,6 +164,7 @@
   "command.github.signInForSuggestions": "Sign In to GitHub for Suggestions",
   "command.github.syncStatus": "Sync GitHub Issue Status",
   "command.github.viewIssue": "View GitHub Issue",
+  "command.github.openProject": "Open GitHub Project Board",
   "command.github.removeClosed": "Remove TODOs Whose Issues Are Closed…",
   "config.general.ticketUrl": "URL opened for ticket tokens such as `#123` or `FIXME[JIRA-123]`. Placeholders: `${token}` (the id), `${subTag}` (as written) and `${tag}`. Examples: `https://github.com/org/repo/issues/${token}`, `https://jira.example.com/browse/${token}`. Leave empty to only link raw `https://` URLs already in the comment. Opens in your browser when you click; TodoForge itself makes no request.",
   "config.highlighting.style.text": "The tag and the text after it.",
