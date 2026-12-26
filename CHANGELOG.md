@@ -19,6 +19,7 @@ All notable changes to TodoForge. Dates are in the Europe/Istanbul time zone.
 - **View GitHub Issue** in `api` mode opens a TODO's issue in an editor tab: description, comments, label and assignee changes, linked pull requests, and on the side assignees, labels, projects, milestone, sub-issues and the TODOs that carry the number. Loaded on open, after a change and on Refresh. Also on the hover card as *View issue in VS Code* (#2).
 - In the issue view you can edit the title and description, change labels, assignees and the milestone, write a comment, and close (as completed or not planned) or reopen the issue. A refused change shows GitHub's reason above the issue; closing or reopening updates the TODOs that carry the number (#2).
 - **Open GitHub Project Board** in `api` mode shows a GitHub project as a board (a column per Status, with counts) or a table (the project's fields as columns), with a filter such as `status:Done label:bug -is:closed`. Issues open in the issue view, pull requests on GitHub. Read-only; read once on open and on Refresh, up to 500 items (#2).
+- The project board's **Timeline** tab draws a bar from each item's start to end date (named date fields or an iteration) with month headings and a Today line, and **Group by** groups the board, table and timeline by Status, another single-select or iteration field, or milestone (#2).
 
 ### Changed
 

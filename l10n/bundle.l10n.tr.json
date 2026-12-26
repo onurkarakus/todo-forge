@@ -353,5 +353,12 @@
   "{0} of {1} items": "{1} öğeden {0} tanesi",
   "No item matches the filter.": "Filtreye uyan öğe yok.",
   "Merged": "Merge edildi",
-  "Draft": "Taslak"
+  "Draft": "Taslak",
+  "Timeline": "Zaman çizelgesi",
+  "Group by": "Gruplama",
+  "No grouping": "Gruplama yok",
+  "Today": "Bugün",
+  "Dates from:": "Tarihler:",
+  "No item has a date. Add date fields such as \"Start date\" and \"Target date\", or an iteration, to the project to see a timeline.": "Hiçbir öğenin tarihi yok. Zaman çizelgesini görmek için projeye \"Start date\" ve \"Target date\" gibi tarih alanları ya da bir iteration ekleyin.",
+  "{0} items without a date are not shown.": "Tarihi olmayan {0} öğe gösterilmiyor."
 }

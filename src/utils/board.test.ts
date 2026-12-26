@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "mocha";
 
-import { columnField, filterBoard, groupBoard, issueTarget, parseBoardFilter, sameHostUrl, tableColumns } from "./board";
+import { columnField, filterBoard, groupBoard, groupChoices, issueTarget, parseBoardFilter, sameHostUrl, tableColumns, timelineFields, timelineModel } from "./board";
 import type { BoardField, BoardItem } from "./githubApi";
 
 const item = (id: string, overrides: Partial<BoardItem> = {}): BoardItem => ({
@@ -105,5 +105,62 @@ describe("project board", () => {
     assert.equal(sameHostUrl("http://github.com/o/r", dotcom), false);
     assert.equal(sameHostUrl("javascript:alert(1)", dotcom), false);
     assert.equal(sameHostUrl("https://git.acme.dev/o/r/pull/1", enterprise), true);
+  });
+
+  it("offers Status first, then other single-select and iteration fields, milestone and none", () => {
+    assert.deepEqual(groupChoices(fields), ["Status", "Priority", "Sprint", "milestone", "none"]);
+    assert.deepEqual(groupChoices([]), ["milestone", "none"]);
+  });
+
+  it("groups by milestone and by iteration in name order", () => {
+    const sprintItems = [item("1", { fields: { Sprint: "Sprint 10" } }), item("2", { fields: { Sprint: "Sprint 2" } }), item("3", { milestone: "v2" }), item("4", { milestone: "v10" })];
+    assert.deepEqual(groupBoard(sprintItems, "Sprint", fields).map((group) => group.name), ["Sprint 2", "Sprint 10", ""]);
+    assert.deepEqual(groupBoard(sprintItems, "milestone", fields).map((group) => [group.name, ids(group.items)]), [
+      ["v2", ["3"]],
+      ["v10", ["4"]],
+      ["", ["1", "2"]],
+    ]);
+  });
+
+  it("picks the timeline's date fields by name, else an iteration, else the one date", () => {
+    assert.deepEqual(timelineFields(fields), { start: "Start date", end: "Target date" });
+    assert.deepEqual(timelineFields([{ name: "Sprint", type: "iteration" }]), { start: "Sprint:start", end: "Sprint:end" });
+    assert.deepEqual(timelineFields([{ name: "When", type: "date" }]), { start: undefined, end: "When" });
+    assert.deepEqual(timelineFields([{ name: "Status", type: "singleSelect" }]), { start: undefined, end: undefined });
+  });
+
+  it("lays out bars over whole months with a Today line", () => {
+    const model = timelineModel(items, fields, "2026-12-14", (month, year) => `${month + 1}/${year}`);
+    assert.equal(model.from, "2026-12-01");
+    assert.equal(model.to, "2027-01-31");
+    assert.deepEqual(model.months.map((month) => month.label), ["12/2026", "1/2027"]);
+    assert.deepEqual(model.months.map((month) => month.left), [0, 50]);
+    assert.deepEqual(ids(model.rows.map((row) => row.item)), ["1", "2"]);
+    // Dec 1 to Dec 10 is 10 of the 62 days.
+    assert.deepEqual([model.rows[0]?.left, model.rows[0]?.width, model.rows[0]?.single], [0, 16.13, false]);
+    assert.deepEqual([model.rows[1]?.start, model.rows[1]?.end, model.rows[1]?.single], ["2027-01-05", "2027-01-05", true]);
+    assert.deepEqual(ids(model.undated), ["3", "4", "5"]);
+    assert.equal(model.today, 20.97);
+  });
+
+  it("widens the range to today and puts swapped dates in order", () => {
+    const model = timelineModel([item("1", { fields: { "Start date": "2027-03-10", "Target date": "2027-03-02" } })], fields, "2026-12-14", String);
+    assert.equal(model.from, "2026-12-01");
+    assert.equal(model.to, "2027-03-31");
+    assert.deepEqual([model.rows[0]?.start, model.rows[0]?.end], ["2027-03-02", "2027-03-10"]);
+  });
+
+  it("uses iteration dates and leaves out values that are not dates", () => {
+    const sprint: BoardField[] = [{ name: "Sprint", type: "iteration" }];
+    const model = timelineModel(
+      [item("1", { fields: { Sprint: "Sprint 1", "Sprint:start": "2026-12-01", "Sprint:end": "2026-12-14" } }), item("2", { fields: { "Sprint:start": "soon" } })],
+      sprint,
+      "2026-12-05",
+      String,
+    );
+    assert.deepEqual(ids(model.rows.map((row) => row.item)), ["1"]);
+    assert.deepEqual(ids(model.undated), ["2"]);
+    const empty = timelineModel([], [], "2026-12-05", String);
+    assert.deepEqual([empty.from, empty.to, empty.months.length, empty.rows.length], ["2026-12-01", "2026-12-31", 1, 0]);
   });
 });
