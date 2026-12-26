@@ -13,7 +13,7 @@ import { registerCodeActions } from "./features/codeActions";
 import { createIssueDrafts } from "./features/githubDraft";
 import { createGitHubIssue } from "./features/githubIssue";
 import { apiModeFor } from "./features/githubSession";
-import { createIssueSync } from "./features/githubSync";
+import { autoSyncOn, createIssueSync } from "./features/githubSync";
 import { createIssueViews } from "./features/issueView";
 import { registerCompletion } from "./features/completion";
 import { createProblems } from "./features/diagnostics";
@@ -39,7 +39,7 @@ import { filterByQuery, queryNeedsBlame, sortMatches, type QueryContext } from "
 import { TodoTreeProvider, type PinEntry, type TreeDecorators } from "./tree/todoTreeProvider";
 import type { GroupBy, PinnedTodo, ScanMode, SortBy, TodoMatch } from "./types";
 import { errorMessage } from "./utils/errors";
-import { sameRepo } from "./utils/github";
+import { sameRepo, type GitHubRepo } from "./utils/github";
 import { folderGlob } from "./utils/paths";
 import { ticketsOf } from "./utils/tickets";
 import { CELL_SCHEME, cellOf, documentOf, showNotebookMatch } from "./features/notebooks";
@@ -1047,18 +1047,28 @@ export const createController = (
   });
   register("todoforge.github.syncStatus", () => issueSync.sync({ silent: false }));
   register("todoforge.github.removeClosed", () => issueSync.removeClosed());
-  const issueViews = createIssueViews({
-    todosFor: async (repo, number) => {
-      const found: TodoMatch[] = [];
-      for (const match of engine.index.getAll()) {
-        const link = await issueSync.linkedIssue(match);
-        if (link && link.number === number && sameRepo(link.repo, repo)) {
-          found.push(match);
-        }
+  const todosForIssue = async (repo: GitHubRepo, number: number): Promise<TodoMatch[]> => {
+    const found: TodoMatch[] = [];
+    for (const match of engine.index.getAll()) {
+      const link = await issueSync.linkedIssue(match);
+      if (link && link.number === number && sameRepo(link.repo, repo)) {
+        found.push(match);
       }
-      return found;
-    },
+    }
+    return found;
+  };
+  const issueViews = createIssueViews({
+    todosFor: todosForIssue,
     openTodo: (id) => openMatchById(id),
+    // Closing or reopening in the view brings its TODOs along at once, without waiting for the next sync.
+    onDidChangeState: (repo, number) => {
+      if (!autoSyncOn()) {
+        return;
+      }
+      void todosForIssue(repo, number)
+        .then((only) => (only.length > 0 ? issueSync.sync({ silent: true, only }) : undefined))
+        .catch((reason: unknown) => logError("Syncing after an issue change failed", reason));
+    },
   });
   disposables.push(issueViews);
   register("todoforge.github.viewIssue", async (arg: unknown) => {

@@ -8,6 +8,7 @@ import {
   errorFromResponse,
   GitHubApiError,
   issueDetailFrom,
+  issuePatchPayload,
   parseProject,
   projectInfoFrom,
   quickLabels,
@@ -282,6 +283,7 @@ describe("github api", () => {
       number: 42,
       nodeId: "I_42",
       title: "Cache the config",
+      body: "**bold**",
       bodyHtml: "<p><strong>bold</strong></p>",
       state: "closed",
       stateReason: "completed",
@@ -291,10 +293,40 @@ describe("github api", () => {
       labels: [{ name: "perf", color: "ededed" }],
       assignees: ["ayse"],
       milestone: "v1.7",
+      milestoneNumber: 3,
       comments: 2,
       isPullRequest: false,
     });
     assert.throws(() => issueDetailFrom({}), GitHubApiError);
+  });
+
+  it("edits an issue with only the fields given", async () => {
+    const { requests, transport } = fake([ok({ number: 42, title: "New", state: "open" }), ok({ number: 42, title: "New", state: "closed" }), ok({ number: 42 })]);
+    const client = createGitHubClient(repo, "t", transport, "ua");
+    const issue = await client.updateIssue(42, { title: "New", body: "", labels: ["bug"], assignees: [], milestone: null });
+    assert.equal(issue.title, "New");
+    assert.equal(requests[0]?.method, "PATCH");
+    assert.match(requests[0]?.url ?? "", /\/repos\/octo\/repo\/issues\/42$/);
+    assert.equal(requests[0]?.headers.Accept, "application/vnd.github.full+json");
+    assert.deepEqual(JSON.parse(requests[0]?.body ?? ""), { title: "New", body: "", labels: ["bug"], assignees: [], milestone: null });
+    await client.updateIssue(42, { state: "closed", stateReason: "not_planned" });
+    assert.deepEqual(JSON.parse(requests[1]?.body ?? ""), { state: "closed", state_reason: "not_planned" });
+    await client.updateIssue(42, { state: "open" });
+    assert.deepEqual(JSON.parse(requests[2]?.body ?? ""), { state: "open", state_reason: "reopened" });
+  });
+
+  it("posts a comment", async () => {
+    const { requests, transport } = fake([ok({ id: 1 })]);
+    await createGitHubClient(repo, "t", transport, "ua").addComment(42, "Looks **good**");
+    assert.equal(requests[0]?.method, "POST");
+    assert.match(requests[0]?.url ?? "", /\/repos\/octo\/repo\/issues\/42\/comments$/);
+    assert.deepEqual(JSON.parse(requests[0]?.body ?? ""), { body: "Looks **good**" });
+  });
+
+  it("sends the reason with a state change", () => {
+    assert.deepEqual(issuePatchPayload({ state: "closed" }), { state: "closed", state_reason: "completed" });
+    assert.deepEqual(issuePatchPayload({ milestone: 3 }), { milestone: 3 });
+    assert.deepEqual(issuePatchPayload({}), {});
   });
 
   it("keeps the timeline events the view shows and drops the rest", async () => {

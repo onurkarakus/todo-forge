@@ -10,6 +10,7 @@ const issue: IssueDetail = {
   number: 42,
   nodeId: "I_42",
   title: "Cache <the> \"config\"",
+  body: "Body",
   bodyHtml: "<p>Body</p>",
   state: "open",
   url: "https://github.com/octo/repo/issues/42",
@@ -58,6 +59,8 @@ describe("issue view html", () => {
       "<!-- <script>alert(1)</script> -->",
       "<svg><script>alert(1)</script><a xlink:href=\"javascript:alert(1)\">x</a></svg>",
       '<meta http-equiv="refresh" content="0;url=https://evil">',
+      '<a href="#x" data-action="setState" data-value="closed" id="send-comment">close</a>',
+      '<h2 id="user-content-notes">Notes</h2>',
     ].join("\n");
     const clean = sanitizeHtml(dirty);
     assert.ok(!/script/i.test(clean), clean);
@@ -67,6 +70,10 @@ describe("issue view html", () => {
     assert.ok(clean.includes("<a>j</a>"));
     assert.ok(clean.includes("go"));
     assert.ok(clean.includes("<p>a</p>"));
+    // A body cannot borrow the page's own buttons or text boxes.
+    assert.ok(clean.includes('<a href="#x">close</a>'));
+    assert.ok(!/data-action|send-comment/.test(clean));
+    assert.ok(clean.includes('<h2 id="user-content-notes">'));
   });
 
   it("allows only its own script and styles by nonce, and images from the web", () => {
@@ -117,5 +124,32 @@ describe("issue view html", () => {
   it("asks for project access when projects could not be read", () => {
     assert.ok(renderIssueBody(data({ projects: undefined }), s).includes("[projectsNeedScope]"));
     assert.equal(renderMessage("<x>", { action: "refresh", label: "Go" }, true), '<p class="error">&lt;x&gt;</p><button data-action="refresh">Go</button>');
+  });
+
+  it("shows the editing buttons only when the issue can be edited", () => {
+    const readOnly = renderIssueBody(data(), s);
+    assert.ok(!/<textarea|data-action="(comment|setState|saveBody|editTitle|editLabels|editAssignees|editMilestone)"/.test(readOnly));
+    const open = renderIssueBody(data({ editable: true }), s);
+    for (const action of ["editTitle", "saveBody", "comment", "editLabels", "editAssignees", "editMilestone"]) {
+      assert.ok(open.includes(`data-action="${action}"`), action);
+    }
+    assert.ok(open.includes('data-action="setState" data-value="closed">[closeIssue]'));
+    assert.ok(open.includes('data-action="setState" data-value="not_planned">[closeNotPlanned]'));
+    assert.ok(!open.includes('data-value="open"'));
+    const closed = renderIssueBody(data({ editable: true, issue: { ...issue, state: "closed" } }), s);
+    assert.ok(closed.includes('data-action="setState" data-value="open">[reopenIssue]'));
+    assert.ok(!closed.includes('data-value="closed"'));
+  });
+
+  it("puts the description as written into its text box, escaped", () => {
+    const html = renderIssueBody(data({ editable: true, issue: { ...issue, body: "</textarea><script>alert(1)</script> & **bold**" } }), s);
+    assert.ok(html.includes('<textarea id="body-text" data-submit="save-body" aria-label="[description]">&lt;/textarea&gt;&lt;script&gt;alert(1)&lt;/script&gt; &amp; **bold**</textarea>'));
+    assert.ok(!html.includes("<script>"));
+  });
+
+  it("shows a failed change above the issue", () => {
+    const html = renderIssueBody(data({ editable: true, error: "GitHub said <no>" }), s);
+    assert.ok(html.includes('<div class="banner error" role="alert">GitHub said &lt;no&gt;</div>'));
+    assert.ok(!renderIssueBody(data(), s).includes("banner"));
   });
 });

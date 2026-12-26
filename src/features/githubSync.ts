@@ -82,7 +82,7 @@ const localSide = (match: TodoMatch, closed: boolean): SyncSide => ({ closed, ow
 /** The tag as written on the line now; a tag-mode status change may have renamed it. */
 const currentTag = (line: string, match: TodoMatch): string => /^[^\s(:]+/.exec(line.slice(match.column))?.[0] ?? match.tag;
 
-const autoSyncOn = (): boolean => vscode.workspace.getConfiguration("todoforge").get<boolean>("github.autoSync") !== false;
+export const autoSyncOn = (): boolean => vscode.workspace.getConfiguration("todoforge").get<boolean>("github.autoSync") !== false;
 
 export const createIssueSync = (deps: IssueSyncDeps): IssueSync => {
   const stored = deps.memento.get<StoredState>(STATE_KEY);

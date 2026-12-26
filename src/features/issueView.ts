@@ -2,26 +2,30 @@ import { randomBytes } from "node:crypto";
 
 import * as vscode from "vscode";
 
-import { clientFor, describeError } from "./githubSession";
+import { clientFor, describeError, repoAssignees, repoLabels, repoMilestones } from "./githubSession";
 
 import { logError } from "../logger";
 import type { TodoMatch } from "../types";
 import { repoLabel, type GitHubRepo } from "../utils/github";
-import type { GitHubClient, IssueDetail } from "../utils/githubApi";
+import type { GitHubClient, IssueDetail, IssuePatch } from "../utils/githubApi";
 import { pageShell, renderIssueBody, renderMessage, type IssueViewData, type Strings } from "../utils/issueHtml";
 
 /**
- * **View GitHub Issue**: the issue in an editor tab, read-only. Title, state,
+ * **View GitHub Issue**: the issue in an editor tab. Title, state,
  * description, timeline (comments, label and assignee changes, linked pull
  * requests) and a sidebar with assignees, labels, projects, milestone,
  * sub-issues and the TODOs that carry the number. Loaded only when opened,
- * and again only on Refresh.
+ * after a change and on Refresh. The title, description, labels, assignees
+ * and milestone can be changed, comments written, and the issue closed or
+ * reopened; each change is one request and the page shows GitHub's answer.
  */
 
 export interface IssueViewDeps {
   /** TODOs in the workspace that carry this issue number in this repository. */
   todosFor: (repo: GitHubRepo, number: number) => Promise<TodoMatch[]>;
   openTodo: (id: string) => Promise<void>;
+  /** The issue was closed or reopened here, so its TODOs can follow. */
+  onDidChangeState: (repo: GitHubRepo, number: number) => void;
 }
 
 export interface IssueViews extends vscode.Disposable {
@@ -61,6 +65,19 @@ export const issueViewStrings = (): Strings => ({
   subIssues: vscode.l10n.t("Sub-issues"),
   parentIssue: vscode.l10n.t("Parent issue"),
   todosHere: vscode.l10n.t("TODOs in this workspace"),
+  editTitle: vscode.l10n.t("Edit title"),
+  edit: vscode.l10n.t("Edit"),
+  description: vscode.l10n.t("Description"),
+  save: vscode.l10n.t("Save"),
+  cancel: vscode.l10n.t("Cancel"),
+  comment: vscode.l10n.t("Comment"),
+  commentPlaceholder: process.platform === "darwin" ? vscode.l10n.t("Leave a comment (Markdown). Cmd+Enter sends it.") : vscode.l10n.t("Leave a comment (Markdown). Ctrl+Enter sends it."),
+  closeIssue: vscode.l10n.t("Close issue"),
+  closeNotPlanned: vscode.l10n.t("Close as not planned"),
+  reopenIssue: vscode.l10n.t("Reopen issue"),
+  editLabels: vscode.l10n.t("Edit labels"),
+  editAssignees: vscode.l10n.t("Edit assignees"),
+  editMilestone: vscode.l10n.t("Edit milestone"),
 });
 
 interface OpenView {
@@ -72,6 +89,8 @@ interface OpenView {
   loading: boolean;
 }
 
+const EDITS = new Set(["editTitle", "saveBody", "comment", "setState", "editLabels", "editAssignees", "editMilestone"]);
+
 const nonce = (): string => randomBytes(16).toString("base64");
 
 export const createIssueViews = (deps: IssueViewDeps): IssueViews => {
@@ -82,7 +101,7 @@ export const createIssueViews = (deps: IssueViewDeps): IssueViews => {
     view.panel.webview.html = pageShell({ nonce: nonce(), cspSource: view.panel.webview.cspSource, title: `#${view.number}`, body });
   };
 
-  const load = async (view: OpenView): Promise<void> => {
+  const load = async (view: OpenView, error?: string): Promise<void> => {
     if (view.loading) {
       return;
     }
@@ -114,6 +133,8 @@ export const createIssueViews = (deps: IssueViewDeps): IssueViews => {
         issue,
         timeline,
         projects,
+        editable: !issue.isPullRequest,
+        error,
         todos: todos.map((match) => ({ id: match.id, label: `${match.tag}: ${match.text}`, where: `${match.relativePath}:${match.line + 1}` })),
       };
       view.panel.title = `#${issue.number} ${issue.title}`;
@@ -126,38 +147,172 @@ export const createIssueViews = (deps: IssueViewDeps): IssueViews => {
     }
   };
 
-  const onMessage = async (view: OpenView, message: { type?: unknown; value?: unknown }): Promise<void> => {
-    switch (message.type) {
+  /** Sends one change and shows the issue again, with GitHub's error above it if the change was refused. */
+  const change = async (view: OpenView, send: (client: GitHubClient) => Promise<unknown>): Promise<void> => {
+    if (!view.client) {
+      return;
+    }
+    void view.panel.webview.postMessage({ type: "busy", value: true });
+    let error: string | undefined;
+    try {
+      await send(view.client);
+    } catch (reason) {
+      logError(`Changing issue #${view.number} failed`, reason);
+      error = describeError(reason, view.repo);
+    }
+    await load(view, error);
+  };
+
+  const update = (view: OpenView, patch: IssuePatch): Promise<void> =>
+    change(view, async (client) => {
+      await client.updateIssue(view.number, patch);
+      if (patch.state) {
+        deps.onDidChangeState(view.repo, view.number);
+      }
+    });
+
+  /** Lists from the repository; a failure is shown and nothing changes. */
+  const pickFrom = async <T>(view: OpenView, read: (client: GitHubClient) => Promise<T>): Promise<T | undefined> => {
+    if (!view.client) {
+      return undefined;
+    }
+    try {
+      return await read(view.client);
+    } catch (reason) {
+      void vscode.window.showErrorMessage(describeError(reason, view.repo));
+      return undefined;
+    }
+  };
+
+  const editTitle = async (view: OpenView): Promise<void> => {
+    const current = view.issue?.title ?? "";
+    const title = await vscode.window.showInputBox({
+      title: vscode.l10n.t("Title of #{0}", view.number),
+      value: current,
+      validateInput: (value) => (value.trim() ? undefined : vscode.l10n.t("The title cannot be empty.")),
+    });
+    if (title !== undefined && title.trim() !== current) {
+      await update(view, { title: title.trim() });
+    }
+  };
+
+  const editLabels = async (view: OpenView): Promise<void> => {
+    const all = await pickFrom(view, (client) => repoLabels(client, view.repo));
+    if (!all || !view.issue) {
+      return;
+    }
+    const current = new Set(view.issue.labels.map((label) => label.name.toLowerCase()));
+    const picked = await vscode.window.showQuickPick(
+      all.map((label) => ({ label: label.name, description: label.description, picked: current.has(label.name.toLowerCase()) })),
+      { canPickMany: true, title: vscode.l10n.t("Labels for #{0}", view.number) },
+    );
+    if (picked) {
+      await update(view, { labels: picked.map((item) => item.label) });
+    }
+  };
+
+  const editAssignees = async (view: OpenView): Promise<void> => {
+    const all = await pickFrom(view, (client) => repoAssignees(client, view.repo));
+    if (!all || !view.issue) {
+      return;
+    }
+    const current = new Set(view.issue.assignees.map((login) => login.toLowerCase()));
+    // Someone already assigned stays in the list even when GitHub no longer offers them.
+    const logins = [...new Set([...view.issue.assignees, ...all])];
+    const picked = await vscode.window.showQuickPick(
+      logins.map((login) => ({ label: login, picked: current.has(login.toLowerCase()) })),
+      { canPickMany: true, title: vscode.l10n.t("Assignees for #{0}", view.number) },
+    );
+    if (picked) {
+      await update(view, { assignees: picked.map((item) => item.label) });
+    }
+  };
+
+  const editMilestone = async (view: OpenView): Promise<void> => {
+    const all = await pickFrom(view, (client) => repoMilestones(client, view.repo));
+    if (!all || !view.issue) {
+      return;
+    }
+    const currentNumber = view.issue.milestoneNumber;
+    const none = { label: vscode.l10n.t("No milestone"), number: null as number | null };
+    const items = [none, ...all.filter((milestone) => milestone.open).map((milestone) => ({ label: milestone.title, number: milestone.number as number | null }))];
+    const picked = await vscode.window.showQuickPick(
+      items.map((item) => ({ ...item, description: item.number === (currentNumber ?? null) ? vscode.l10n.t("current") : undefined })),
+      { title: vscode.l10n.t("Milestone for #{0}", view.number) },
+    );
+    if (picked && picked.number !== (currentNumber ?? null)) {
+      await update(view, { milestone: picked.number });
+    }
+  };
+
+  const onMessage = async (view: OpenView, message: { type?: unknown; value?: unknown; text?: unknown }): Promise<void> => {
+    const text = typeof message.text === "string" ? message.text : undefined;
+    // Changes only for an issue that loaded and is not a pull request, as the page shows.
+    const type = EDITS.has(String(message.type)) && (!view.issue || view.issue.isPullRequest) ? undefined : message.type;
+    switch (type) {
       case "refresh":
         await load(view);
-        return;
+        break;
+      case "editTitle":
+        await editTitle(view);
+        break;
+      case "saveBody":
+        if (text !== undefined && text !== view.issue?.body) {
+          await update(view, { body: text });
+        } else {
+          await load(view);
+        }
+        break;
+      case "comment":
+        if (text?.trim()) {
+          await change(view, (client) => client.addComment(view.number, text));
+        }
+        break;
+      case "setState":
+        if (message.value === "open") {
+          await update(view, { state: "open", stateReason: "reopened" });
+        } else if (message.value === "closed" || message.value === "not_planned") {
+          await update(view, { state: "closed", stateReason: message.value === "closed" ? "completed" : "not_planned" });
+        }
+        break;
+      case "editLabels":
+        await editLabels(view);
+        break;
+      case "editAssignees":
+        await editAssignees(view);
+        break;
+      case "editMilestone":
+        await editMilestone(view);
+        break;
       case "copyLink":
         if (view.issue?.url) {
           await vscode.env.clipboard.writeText(view.issue.url);
           vscode.window.setStatusBarMessage(`$(check) ${vscode.l10n.t("Copied the link to #{0}.", view.number)}`, 3000);
         }
-        return;
+        break;
       case "openOnGitHub":
         if (view.issue?.url) {
           await vscode.env.openExternal(vscode.Uri.parse(view.issue.url));
         }
-        return;
+        break;
       case "openIssue": {
         const number = Number(message.value);
         if (Number.isInteger(number) && number > 0) {
           await show(view.repo, number);
         }
-        return;
+        break;
       }
       case "openTodo":
         if (typeof message.value === "string") {
           await deps.openTodo(message.value);
         }
-        return;
+        break;
       default:
         // The page sends nothing else; anything more is ignored.
-        return;
+        break;
     }
+    // A picker that was closed leaves the page as it was, with its buttons back on.
+    void view.panel.webview.postMessage({ type: "busy", value: false });
   };
 
   const show = async (repo: GitHubRepo, number: number): Promise<void> => {
@@ -178,7 +333,7 @@ export const createIssueViews = (deps: IssueViewDeps): IssueViews => {
     panel.onDidDispose(() => views.delete(key));
     panel.webview.onDidReceiveMessage((message: unknown) => {
       if (message && typeof message === "object") {
-        onMessage(view, message as { type?: unknown; value?: unknown }).catch((reason: unknown) => logError("Issue view action failed", reason));
+        onMessage(view, message as { type?: unknown; value?: unknown; text?: unknown }).catch((reason: unknown) => logError("Issue view action failed", reason));
       }
     });
     paint(view, renderMessage(vscode.l10n.t("Loading #{0}…", number), undefined));

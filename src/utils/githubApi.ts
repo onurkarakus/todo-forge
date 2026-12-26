@@ -138,6 +138,8 @@ export interface IssueDetail {
   number: number;
   nodeId: string;
   title: string;
+  /** The description as written, in Markdown, for editing. */
+  body: string;
   /** HTML that GitHub rendered and sanitized. */
   bodyHtml: string;
   state: "open" | "closed";
@@ -149,9 +151,46 @@ export interface IssueDetail {
   labels: IssueLabel[];
   assignees: string[];
   milestone?: string;
+  milestoneNumber?: number;
   comments: number;
   isPullRequest: boolean;
 }
+
+/** A change to an issue. Only the fields given are sent; `milestone: null` removes it. */
+export interface IssuePatch {
+  title?: string;
+  body?: string;
+  state?: "open" | "closed";
+  stateReason?: "completed" | "not_planned" | "reopened";
+  labels?: readonly string[];
+  assignees?: readonly string[];
+  milestone?: number | null;
+}
+
+/** The request body GitHub expects for a patch, with its own field names. */
+export const issuePatchPayload = (patch: IssuePatch): Record<string, unknown> => {
+  const payload: Record<string, unknown> = {};
+  if (patch.title !== undefined) {
+    payload.title = patch.title;
+  }
+  if (patch.body !== undefined) {
+    payload.body = patch.body;
+  }
+  if (patch.state !== undefined) {
+    payload.state = patch.state;
+    payload.state_reason = patch.stateReason ?? (patch.state === "closed" ? "completed" : "reopened");
+  }
+  if (patch.labels !== undefined) {
+    payload.labels = [...patch.labels];
+  }
+  if (patch.assignees !== undefined) {
+    payload.assignees = [...patch.assignees];
+  }
+  if (patch.milestone !== undefined) {
+    payload.milestone = patch.milestone;
+  }
+  return payload;
+};
 
 export type TimelineKind =
   | "commented"
@@ -220,6 +259,9 @@ export interface GitHubClient {
   setAssignees(number: number, logins: readonly string[]): Promise<void>;
   /** The issue with its body rendered as HTML. */
   getIssue(number: number): Promise<IssueDetail>;
+  /** Changes the issue and returns it as GitHub now has it. */
+  updateIssue(number: number, patch: IssuePatch): Promise<IssueDetail>;
+  addComment(number: number, body: string): Promise<void>;
   /** Comments and the events the issue view shows, oldest first; up to three pages. */
   timeline(number: number): Promise<TimelineEvent[]>;
   /** Projects, sub-issue progress and parent. Needs the `project` scope for projects. */
@@ -598,6 +640,13 @@ export const createGitHubClient = (repo: GitHubRepo, token: string, transport: T
       const response = await send("GET", rest(`/issues/${number}`), undefined, { Accept: FULL_JSON });
       return issueDetailFrom(parseJson(response.body));
     },
+    updateIssue: async (number, patch) => {
+      const response = await send("PATCH", rest(`/issues/${number}`), issuePatchPayload(patch), { Accept: FULL_JSON });
+      return issueDetailFrom(parseJson(response.body));
+    },
+    addComment: async (number, body) => {
+      await send("POST", rest(`/issues/${number}/comments`), { body });
+    },
     timeline: async (number) =>
       (await listAll(`/issues/${number}/timeline`, 3, { Accept: FULL_JSON })).flatMap((item) => {
         const event = timelineEventFrom(item);
@@ -707,6 +756,7 @@ export const issueDetailFrom = (value: unknown): IssueDetail => {
     number: issue.number,
     nodeId: text(issue.node_id),
     title: text(issue.title),
+    body: text(issue.body),
     bodyHtml: text(issue.body_html),
     state: issue.state === "closed" ? "closed" : "open",
     stateReason: typeof issue.state_reason === "string" ? issue.state_reason : undefined,
@@ -719,6 +769,7 @@ export const issueDetailFrom = (value: unknown): IssueDetail => {
     }),
     assignees: loginsOf(issue.assignees),
     milestone: typeof milestone.title === "string" ? milestone.title : undefined,
+    milestoneNumber: typeof milestone.number === "number" ? milestone.number : undefined,
     comments: typeof issue.comments === "number" ? issue.comments : 0,
     isPullRequest: issue.pull_request !== undefined,
   };
