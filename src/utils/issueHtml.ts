@@ -129,6 +129,23 @@ textarea:focus { outline: 1px solid var(--vscode-focusBorder); }
 .composer { margin: 16px 0; }
 .composer .toolbar { justify-content: flex-end; }
 .hidden { display: none; }
+/* Project board */
+.tabs button[aria-selected="true"] { color: var(--vscode-button-foreground); background: var(--vscode-button-background); }
+input[type="search"] { font: inherit; color: var(--vscode-input-foreground); background: var(--vscode-input-background); border: 1px solid var(--vscode-input-border, var(--vscode-panel-border)); border-radius: 3px; padding: 3px 6px; min-width: 260px; }
+input[type="search"]:focus { outline: 1px solid var(--vscode-focusBorder); }
+.columns { display: flex; gap: 12px; overflow-x: auto; align-items: flex-start; padding-bottom: 8px; }
+.column { min-width: 240px; max-width: 300px; flex: 1 0 240px; background: var(--vscode-sideBar-background, rgba(128,128,128,.06)); border: 1px solid var(--vscode-panel-border); border-radius: 6px; }
+.column > h3 { margin: 0; padding: 8px 10px; font-size: 13px; display: flex; justify-content: space-between; }
+.count { color: var(--vscode-descriptionForeground); font-weight: 400; }
+.card { background: var(--vscode-editor-background); border: 1px solid var(--vscode-panel-border); border-radius: 6px; margin: 6px 8px; padding: 6px 8px; cursor: pointer; }
+.card:hover, .card:focus { border-color: var(--vscode-focusBorder); outline: none; }
+.card .meta { font-size: 12px; color: var(--vscode-descriptionForeground); }
+.card .badge, tr.item .badge { font-size: 11px; padding: 0 6px; }
+.badge.draft { background: #6e7781; }
+table { border-collapse: collapse; width: 100%; }
+th, td { text-align: left; padding: 4px 8px; border-bottom: 1px solid var(--vscode-panel-border); vertical-align: top; }
+tr.item { cursor: pointer; } tr.item:hover, tr.item:focus { background: var(--vscode-list-hoverBackground); outline: none; }
+tr.group th { background: var(--vscode-sideBarSectionHeader-background, rgba(128,128,128,.1)); }
 .banner { border: 1px solid var(--vscode-inputValidation-errorBorder, var(--vscode-errorForeground)); border-radius: 4px; padding: 6px 10px; margin: 8px 0; }
 `;
 
@@ -139,7 +156,10 @@ textarea:focus { outline: 1px solid var(--vscode-focusBorder); }
  */
 const SCRIPT = `
 const vscode = acquireVsCodeApi();
-for (const el of document.querySelectorAll('[data-bg]')) { el.style.backgroundColor = '#' + el.dataset.bg; el.style.color = el.dataset.fg; }
+const paint = () => {
+  for (const el of document.querySelectorAll('[data-bg]')) { el.style.backgroundColor = '#' + el.dataset.bg; el.style.color = el.dataset.fg; }
+};
+paint();
 const setBusy = (busy) => { for (const button of document.querySelectorAll('button')) { button.disabled = busy; } };
 document.addEventListener('click', (event) => {
   const target = event.target.closest('[data-action]');
@@ -156,11 +176,24 @@ document.addEventListener('click', (event) => {
   if (target.dataset.send !== 'local') { setBusy(true); }
   vscode.postMessage({ type: target.dataset.action, value: target.dataset.value, text: input ? input.value : undefined });
 });
+let filterTimer;
+document.addEventListener('input', (event) => {
+  if (event.target.id !== 'filter') { return; }
+  clearTimeout(filterTimer);
+  filterTimer = setTimeout(() => vscode.postMessage({ type: 'filter', text: event.target.value }), 150);
+});
 document.addEventListener('keydown', (event) => {
+  const item = event.target.closest('[tabindex][data-action]');
+  if (item && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); item.click(); return; }
   const box = event.target.closest('textarea[data-submit]');
   if (box && event.key === 'Enter' && (event.ctrlKey || event.metaKey)) { event.preventDefault(); document.getElementById(box.dataset.submit)?.click(); }
 });
-window.addEventListener('message', (event) => { if (event.data && event.data.type === 'busy') { setBusy(Boolean(event.data.value)); } });
+window.addEventListener('message', (event) => {
+  const message = event.data || {};
+  if (message.type === 'busy') { setBusy(Boolean(message.value)); }
+  // The board's items again after a filter, without redrawing the toolbar and losing the cursor.
+  if (message.type === 'content') { const root = document.getElementById('root'); if (root) { root.innerHTML = message.html; paint(); } }
+});
 `;
 
 export const pageShell = (options: { nonce: string; cspSource: string; title: string; body: string }): string => `<!DOCTYPE html>

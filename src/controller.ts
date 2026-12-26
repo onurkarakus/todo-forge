@@ -15,6 +15,7 @@ import { createGitHubIssue } from "./features/githubIssue";
 import { apiModeFor } from "./features/githubSession";
 import { autoSyncOn, createIssueSync } from "./features/githubSync";
 import { createIssueViews } from "./features/issueView";
+import { createProjectBoard } from "./features/projectBoard";
 import { registerCompletion } from "./features/completion";
 import { createProblems } from "./features/diagnostics";
 import { applyMetadataToAll, insertTodo, pickDueDate, pickPriority, pickStatus, relativeDateEdits, removeTodo } from "./features/editing";
@@ -39,7 +40,7 @@ import { filterByQuery, queryNeedsBlame, sortMatches, type QueryContext } from "
 import { TodoTreeProvider, type PinEntry, type TreeDecorators } from "./tree/todoTreeProvider";
 import type { GroupBy, PinnedTodo, ScanMode, SortBy, TodoMatch } from "./types";
 import { errorMessage } from "./utils/errors";
-import { sameRepo, type GitHubRepo } from "./utils/github";
+import { parseRepositorySetting, sameRepo, type GitHubRepo } from "./utils/github";
 import { folderGlob } from "./utils/paths";
 import { ticketsOf } from "./utils/tickets";
 import { CELL_SCHEME, cellOf, documentOf, showNotebookMatch } from "./features/notebooks";
@@ -1071,6 +1072,30 @@ export const createController = (
     },
   });
   disposables.push(issueViews);
+  const projectBoard = createProjectBoard({
+    // The active file's folder, else the first one: the repository setting, else the remote of a TODO there.
+    repoFor: async () => {
+      const active = vscode.window.activeTextEditor?.document.uri;
+      const folder = (active ? vscode.workspace.getWorkspaceFolder(active) : undefined) ?? vscode.workspace.workspaceFolders?.[0];
+      const configured = (vscode.workspace.getConfiguration("todoforge", folder?.uri).get<string>("github.repository") ?? "").trim();
+      if (configured) {
+        const repo = parseRepositorySetting(configured);
+        return repo ? { repo, folder: folder?.uri } : undefined;
+      }
+      const match = engine.index.getAll().find((item) => !folder || item.workspaceFolder === folder.uri.fsPath);
+      const repo = match ? await issueSync.repoOf(match) : undefined;
+      return repo ? { repo, folder: folder?.uri } : undefined;
+    },
+    openIssue: (repo, number) => issueViews.show(repo, number),
+  });
+  disposables.push(projectBoard);
+  register("todoforge.github.openProject", async () => {
+    if (!apiModeFor(vscode.window.activeTextEditor?.document.uri)) {
+      void vscode.window.showInformationMessage(vscode.l10n.t("Set todoforge.github.mode to api to open a GitHub project inside VS Code."));
+      return;
+    }
+    await projectBoard.show();
+  });
   register("todoforge.github.viewIssue", async (arg: unknown) => {
     const match = requireMatch(arg);
     if (!match) {
