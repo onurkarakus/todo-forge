@@ -18,10 +18,13 @@ All notable changes to TodoForge. Dates are in the Europe/Istanbul time zone.
 - Sync also keeps the TODO's owner in step with the issue's first assignee, and the due date with the project's date field. `todoforge.github.statusMode: tag` changes the tag itself (`TODO` → `DONE`) instead of writing `~done`. **Remove TODOs Whose Issues Are Closed…** removes the comments of TODOs whose issues are closed, after you pick and confirm them (#2).
 - **View GitHub Issue** in `api` mode opens a TODO's issue in an editor tab: description, comments, label and assignee changes, linked pull requests, and on the side assignees, labels, projects, milestone, sub-issues and the TODOs that carry the number. Loaded on open, after a change and on Refresh. Also on the hover card as *View issue in VS Code* (#2).
 - In the issue view you can edit the title and description, change labels, assignees and the milestone, write a comment, and close (as completed or not planned) or reopen the issue. A refused change shows GitHub's reason above the issue; closing or reopening updates the TODOs that carry the number (#2).
+- **Open GitHub Project Board** in `api` mode shows a GitHub project as a board (a column per Status, with counts) or a table (the project's fields as columns), with a filter such as `status:Done label:bug -is:closed`. Issues open in the issue view, pull requests on GitHub. Read-only; read once on open and on Refresh, up to 500 items (#2).
+- The project board's **Timeline** tab draws a bar from each item's start to end date (named date fields or an iteration) with month headings and a Today line, and **Group by** groups the board, table and timeline by Status, another single-select or iteration field, or milestone (#2).
 
 ### Changed
 
 - The saved TODO index has a new format, so the first start after updating scans the workspace once.
+- The privacy notes in the README, SECURITY.md and the FAQ describe GitHub `api` mode, and `docs/github-issues.md` lists every request it makes and when (#2).
 
 ## [1.6.0] - 2026-12-12
 

@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for helping. TodoForge is an **editor-only** extension for individual developers: offline, no telemetry, no account. Please keep proposals inside that scope. Team dashboards, CI checks, a CLI, SARIF output or issue-tracker sync are out of scope.
+Thanks for helping. TodoForge is an **editor-only** extension for individual developers: offline, no telemetry, no account. Please keep proposals inside that scope. Team dashboards, CI checks, a CLI, SARIF output or sync with other issue trackers are out of scope. GitHub `api` mode is the one opt-in integration; see [docs/github-issues.md](docs/github-issues.md).
 
 ## Setup
 
