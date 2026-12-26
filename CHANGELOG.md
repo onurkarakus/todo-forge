@@ -24,6 +24,7 @@ All notable changes to TodoForge. Dates are in the Europe/Istanbul time zone.
 ### Changed
 
 - The saved TODO index has a new format, so the first start after updating scans the workspace once.
+- The privacy notes in the README, SECURITY.md and the FAQ describe GitHub `api` mode, and `docs/github-issues.md` lists every request it makes and when (#2).
 
 ## [1.6.0] - 2026-12-12
 
