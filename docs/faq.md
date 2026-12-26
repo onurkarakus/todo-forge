@@ -42,7 +42,7 @@
 
 ## Privacy and security
 
-**Does it send anything anywhere?** No network requests, no telemetry, no account.
+**Does it send anything anywhere?** Not by default: no network requests, no telemetry, no account. Only if you set `todoforge.github.mode` to `api` does it talk to the GitHub API, with the GitHub sign-in VS Code already has; [github-issues.md](github-issues.md) lists every request.
 
 **What about AI?** Off by default. When you turn on `todoforge.ai.enabled` and run **Explain TODO with AI**, TodoForge asks for consent once, then sends the TODO and nearby lines to a chat model you pick inside VS Code (for example GitHub Copilot). That model's terms apply. TodoForge makes no request itself.
 

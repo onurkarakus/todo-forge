@@ -4,7 +4,7 @@ TodoForge is a single VS Code extension bundled with esbuild into `dist/extensio
 
 ## Principles
 
-- **Editor-only.** No network, no telemetry, no account. Git is used read-only and locally.
+- **Editor-only.** No network by default, no telemetry, no account. Git is used read-only and locally. GitHub `api` mode is the one opt-in exception; see [github-issues.md](github-issues.md).
 - **Pure core, thin edges.** Parsing, matching, querying, grouping, git output parsing, pins and insights are pure TypeScript and unit tested without VS Code. VS Code APIs live in `core/`, `features/`, `tree/*Provider.ts`, `highlighting/highlighter.ts` and `controller.ts`.
 - **Quiet by default.** Case-sensitive tags, strict common-word tags, generous excludes, no notifications during scans, Problems and CodeLens off.
 
@@ -36,11 +36,12 @@ file watcher / editor edits ──► core/engine ──┤  index of TodoMatch 
 | `core/` | `engine` (scan, watch, debounce, multi-root, scan modes, progress on the view), `state` (pins, mute in workspace state; saved views in global state) | yes |
 | `tree/` | `query` (filter language), `grouping`, `elements`, `treeDiff` (which rows changed), providers for the TODO tree and Changes view, export | providers only |
 | `highlighting/` | `palette` (built-in tag colors per theme, contributed colors), `commentMarkers` (Better Comments-style decorations, pure), `hints`, `decorationFactory`, `highlighter` | yes (except `commentMarkers`, `rangePlan`, `palette`, `hints`) |
-| `features/` | hover card, code actions, completion, diagnostics, status bar, insights panel, AI, import settings, editing helpers, checkbox toggle, `githubIssue` (opens the filled GitHub issue form with `utils/github`, links the issue number back) | yes |
+| `features/` | hover card, code actions, completion, diagnostics, status bar, insights panel, AI, import settings, editing helpers, checkbox toggle, `githubIssue` (opens the filled GitHub issue form with `utils/github`, links the issue number back), and for `api` mode `githubSession` (sign-in, HTTPS transport), `githubCreate` / `githubDraft` / `githubSubIssues` / `githubProject` (creating issues), `githubSync` (open/closed, owner and due date), `issueView` and `projectBoard` (webviews) | yes |
 | `tools/` | `todoTools`: input → query, filters, records and size-capped rendering for the chat tools | no |
 | `pins/` | fingerprints that survive line moves, resolution, ordering | no |
 | `insights/` | `model` (counts, ages, lists) and `render` (CSP HTML) | no |
 | `config/` | settings reader and writer, defaults, migration, importers for Todo Tree, Better Todo Tree, Better Comments, Rider and Visual Studio | `settings` only |
+| `utils/` (GitHub) | `githubApi` (REST and GraphQL client over an injected transport), `issuePlan`, `issueDraft`, `issueSync` (who wins in a sync), `projectFields`, `issueHtml` and `boardHtml` (escaped page HTML, `sanitizeHtml`), `board` (filter, grouping, timeline layout) | no |
 
 ## Matching
 
