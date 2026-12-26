@@ -500,6 +500,12 @@
         "category": "TodoForge"
       },
       {
+        "command": "todoforge.github.openProject",
+        "title": "%command.github.openProject%",
+        "category": "TodoForge",
+        "icon": "$(project)"
+      },
+      {
         "command": "todoforge.github.pickField",
         "title": "%command.github.pickField%",
         "category": "TodoForge"
@@ -647,6 +653,11 @@
           "command": "todoforge.github.removeClosed",
           "when": "view == todoforge.tree && todoforge.githubApi",
           "group": "3_github@2"
+        },
+        {
+          "command": "todoforge.github.openProject",
+          "when": "view == todoforge.tree && todoforge.githubApi",
+          "group": "3_github@3"
         }
       ],
       "view/item/context": [

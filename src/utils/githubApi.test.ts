@@ -4,6 +4,8 @@ import { describe, it } from "mocha";
 import type { GitHubRepo } from "./github";
 import {
   apiBase,
+  boardFieldsFrom,
+  boardItemFrom,
   createGitHubClient,
   errorFromResponse,
   GitHubApiError,
@@ -404,5 +406,77 @@ describe("github api", () => {
   it("adds the tag as a label only when the repository has it", () => {
     assert.deepEqual(quickLabels(["tech debt"], ["Tech Debt", "api"], "FIXME", ["bug", "fixme"]), ["tech debt", "api", "fixme"]);
     assert.deepEqual(quickLabels([], [], "TODO", ["bug"]), []);
+  });
+
+  it("reads board items with field values and iteration dates", () => {
+    const item = boardItemFrom({
+      id: "PVTI_1",
+      type: "ISSUE",
+      content: {
+        number: 9,
+        title: "Fix",
+        url: "https://github.com/octo/repo/issues/9",
+        state: "OPEN",
+        repository: { nameWithOwner: "octo/repo" },
+        assignees: { nodes: [{ login: "ayse" }] },
+        labels: { nodes: [{ name: "bug", color: "d73a4a" }, {}] },
+        milestone: { title: "v1.7" },
+      },
+      fieldValues: {
+        nodes: [
+          { field: { name: "Status" }, name: "Done" },
+          { field: { name: "Target date" }, date: "2026-12-20" },
+          { field: { name: "Points" }, number: 3 },
+          { field: { name: "Sprint" }, title: "Sprint 3", startDate: "2026-12-29", duration: 14 },
+          { name: "no field" },
+        ],
+      },
+    });
+    assert.deepEqual(item, {
+      id: "PVTI_1",
+      number: 9,
+      title: "Fix",
+      url: "https://github.com/octo/repo/issues/9",
+      state: "open",
+      isPullRequest: false,
+      repository: "octo/repo",
+      assignees: ["ayse"],
+      labels: [{ name: "bug", color: "d73a4a" }],
+      milestone: "v1.7",
+      fields: { Status: "Done", "Target date": "2026-12-20", Points: "3", Sprint: "Sprint 3", "Sprint:start": "2026-12-29", "Sprint:end": "2027-01-11" },
+    });
+    assert.equal(boardItemFrom({ type: "DRAFT_ISSUE", id: "d", content: { title: "Idea" } })?.state, "draft");
+    assert.equal(boardItemFrom({ type: "PULL_REQUEST", id: "p", content: { state: "MERGED" } })?.state, "merged");
+    assert.equal(boardItemFrom({ type: "ISSUE" }), undefined);
+    assert.deepEqual(boardFieldsFrom([{ name: "Status", dataType: "SINGLE_SELECT", options: [{ name: "Todo" }, { name: "Done" }] }, { name: "Title", dataType: "TITLE" }, {}]), [
+      { name: "Status", type: "singleSelect", options: ["Todo", "Done"] },
+      { name: "Title", type: "other" },
+    ]);
+  });
+
+  it("reads a project board page by page", async () => {
+    const page = (ids: string[], next?: string): HttpResponse =>
+      ok({
+        data: {
+          repositoryOwner: {
+            projectV2: {
+              id: "PVT_1",
+              title: "Roadmap",
+              url: "https://github.com/orgs/octo/projects/1",
+              fields: { nodes: [{ name: "Status", dataType: "SINGLE_SELECT", options: [{ name: "Done" }] }] },
+              items: { pageInfo: { hasNextPage: next !== undefined, endCursor: next ?? null }, nodes: ids.map((id) => ({ id, type: "ISSUE", content: { number: Number(id), title: id } })) },
+            },
+          },
+        },
+      });
+    const { requests, transport } = fake([page(["1", "2"], "c1"), page(["3"])]);
+    const board = await createGitHubClient(repo, "t", transport, "ua").board("octo", 1);
+    assert.equal(board.title, "Roadmap");
+    assert.deepEqual(board.fields, [{ name: "Status", type: "singleSelect", options: ["Done"] }]);
+    assert.deepEqual(board.items.map((entry) => entry.id), ["1", "2", "3"]);
+    assert.equal(board.truncated, false);
+    assert.equal(JSON.parse(requests[1]?.body ?? "").variables.after, "c1");
+    const missing = fake([ok({ data: { repositoryOwner: { projectV2: null } } })]);
+    await assert.rejects(createGitHubClient(repo, "t", missing.transport, "ua").board("octo", 9), (error: unknown) => error instanceof GitHubApiError && error.kind === "notFound");
   });
 });
