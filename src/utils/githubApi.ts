@@ -156,6 +156,39 @@ export interface IssueDetail {
   isPullRequest: boolean;
 }
 
+/** One card of a project board: an issue, a pull request or a draft. */
+export interface BoardItem {
+  id: string;
+  number?: number;
+  title: string;
+  url: string;
+  state: "open" | "closed" | "draft" | "merged";
+  isPullRequest: boolean;
+  /** `owner/name`; empty for a draft. */
+  repository: string;
+  assignees: string[];
+  labels: IssueLabel[];
+  milestone?: string;
+  /** Project field values by field name: single select, text, number, date and iteration. */
+  fields: Record<string, string>;
+}
+
+export interface BoardField {
+  name: string;
+  type: "singleSelect" | "date" | "iteration" | "text" | "number" | "other";
+  /** Options of a single-select field, in the project's order. */
+  options?: string[];
+}
+
+export interface Board {
+  title: string;
+  url: string;
+  fields: BoardField[];
+  items: BoardItem[];
+  /** True when the project has more items than were read. */
+  truncated: boolean;
+}
+
 /** A change to an issue. Only the fields given are sent; `milestone: null` removes it. */
 export interface IssuePatch {
   title?: string;
@@ -267,6 +300,8 @@ export interface GitHubClient {
   /** Projects, sub-issue progress and parent. Needs the `project` scope for projects. */
   issueProjects(nodeId: string): Promise<IssueProjectInfo>;
   clearDate(projectId: string, itemId: string, fieldId: string): Promise<void>;
+  /** A project's fields and items, up to 500 items. Needs the `project` scope. */
+  board(owner: string, number: number): Promise<Board>;
 }
 
 export const GITHUB_COM = "https://github.com";
@@ -700,6 +735,151 @@ export const createGitHubClient = (repo: GitHubRepo, token: string, transport: T
     },
     setOption: (projectId, itemId, fieldId, optionId) => setField(projectId, itemId, fieldId, { singleSelectOptionId: optionId }),
     setDate: (projectId, itemId, fieldId, date) => setField(projectId, itemId, fieldId, { date }),
+    board: async (owner, number) => {
+      const items: BoardItem[] = [];
+      let info: { title: string; url: string; fields: BoardField[] } | undefined;
+      let cursor: string | null = null;
+      let truncated = false;
+      for (let page = 0; page < MAX_PAGES; page += 1) {
+        const data = await graphql(BOARD_QUERY, { login: owner, number, after: cursor });
+        const project = asRecord(asRecord(data.repositoryOwner).projectV2);
+        if (typeof project.id !== "string") {
+          throw new GitHubApiError("notFound", `Project ${owner}/${number} was not found.`);
+        }
+        info ??= { title: text(project.title), url: text(project.url), fields: boardFieldsFrom(asRecord(project.fields).nodes) };
+        const connection = asRecord(project.items);
+        for (const node of Array.isArray(connection.nodes) ? connection.nodes : []) {
+          const item = boardItemFrom(node);
+          if (item) {
+            items.push(item);
+          }
+        }
+        const pageInfo = asRecord(connection.pageInfo);
+        if (pageInfo.hasNextPage !== true || typeof pageInfo.endCursor !== "string") {
+          break;
+        }
+        cursor = pageInfo.endCursor;
+        truncated = page === MAX_PAGES - 1;
+      }
+      return { ...(info ?? { title: "", url: "", fields: [] }), items, truncated };
+    },
+  };
+};
+
+const BOARD_CONTENT = "number title url state repository { nameWithOwner } assignees(first: 5) { nodes { login } } labels(first: 10) { nodes { name color } } milestone { title }";
+
+const BOARD_QUERY = `query($login: String!, $number: Int!, $after: String) {
+  repositoryOwner(login: $login) {
+    ... on ProjectV2Owner {
+      projectV2(number: $number) {
+        id title url
+        fields(first: 50) {
+          nodes {
+            ... on ProjectV2SingleSelectField { name dataType options { name } }
+            ... on ProjectV2IterationField { name dataType }
+            ... on ProjectV2Field { name dataType }
+          }
+        }
+        items(first: 100, after: $after) {
+          pageInfo { hasNextPage endCursor }
+          nodes {
+            id type
+            content {
+              ... on Issue { ${BOARD_CONTENT} }
+              ... on PullRequest { ${BOARD_CONTENT} }
+              ... on DraftIssue { title }
+            }
+            fieldValues(first: 30) {
+              nodes {
+                ... on ProjectV2ItemFieldSingleSelectValue { name field { ... on ProjectV2FieldCommon { name } } }
+                ... on ProjectV2ItemFieldDateValue { date field { ... on ProjectV2FieldCommon { name } } }
+                ... on ProjectV2ItemFieldTextValue { text field { ... on ProjectV2FieldCommon { name } } }
+                ... on ProjectV2ItemFieldNumberValue { number field { ... on ProjectV2FieldCommon { name } } }
+                ... on ProjectV2ItemFieldIterationValue { title startDate duration field { ... on ProjectV2FieldCommon { name } } }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}`;
+
+const FIELD_TYPES: Record<string, BoardField["type"]> = {
+  SINGLE_SELECT: "singleSelect",
+  DATE: "date",
+  ITERATION: "iteration",
+  TEXT: "text",
+  NUMBER: "number",
+};
+
+export const boardFieldsFrom = (nodes: unknown): BoardField[] =>
+  (Array.isArray(nodes) ? nodes : [])
+    .map(asRecord)
+    .filter((node) => typeof node.name === "string")
+    .map((node) => {
+      const field: BoardField = { name: text(node.name), type: FIELD_TYPES[text(node.dataType)] ?? "other" };
+      if (Array.isArray(node.options)) {
+        field.options = node.options.map((option) => text(asRecord(option).name)).filter(Boolean);
+      }
+      return field;
+    });
+
+const addDays = (iso: string, days: number): string => {
+  const date = new Date(`${iso}T00:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().slice(0, 10);
+};
+
+/** One project item; an iteration also gives `Name:start` and `Name:end` dates for the timeline. */
+export const boardItemFrom = (value: unknown): BoardItem | undefined => {
+  const node = asRecord(value);
+  if (typeof node.id !== "string") {
+    return undefined;
+  }
+  const content = asRecord(node.content);
+  const type = text(node.type);
+  const fields: Record<string, string> = {};
+  const values = asRecord(node.fieldValues).nodes;
+  for (const entry of (Array.isArray(values) ? values : []).map(asRecord)) {
+    const name = text(asRecord(entry.field).name);
+    if (!name) {
+      continue;
+    }
+    if (typeof entry.name === "string") {
+      fields[name] = entry.name;
+    } else if (typeof entry.date === "string") {
+      fields[name] = entry.date.slice(0, 10);
+    } else if (typeof entry.text === "string") {
+      fields[name] = entry.text;
+    } else if (typeof entry.number === "number") {
+      fields[name] = String(entry.number);
+    } else if (typeof entry.title === "string") {
+      fields[name] = entry.title;
+      if (typeof entry.startDate === "string" && typeof entry.duration === "number") {
+        const start = entry.startDate.slice(0, 10);
+        fields[`${name}:start`] = start;
+        fields[`${name}:end`] = addDays(start, Math.max(0, entry.duration - 1));
+      }
+    }
+  }
+  const rawState = text(content.state).toLowerCase();
+  const labels = asRecord(content.labels).nodes;
+  return {
+    id: node.id,
+    number: typeof content.number === "number" ? content.number : undefined,
+    title: text(content.title),
+    url: text(content.url),
+    state: type === "DRAFT_ISSUE" ? "draft" : rawState === "merged" ? "merged" : rawState === "closed" ? "closed" : "open",
+    isPullRequest: type === "PULL_REQUEST",
+    repository: text(asRecord(content.repository).nameWithOwner),
+    assignees: loginsOf(asRecord(content.assignees).nodes),
+    labels: (Array.isArray(labels) ? labels : []).flatMap((label) => {
+      const found = labelOf(label);
+      return found ? [found] : [];
+    }),
+    milestone: text(asRecord(content.milestone).title) || undefined,
+    fields,
   };
 };
 
