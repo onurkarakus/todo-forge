@@ -1,12 +1,12 @@
 /**
- * The model behind the project board: filter, columns and the table's
- * fields. Pure, so it is tested without VS Code; the webview only draws it.
+ * The model behind the project board: filter, grouping, the table's fields
+ * and the timeline's layout. Pure, so it is tested without VS Code; the webview only draws it.
  */
 
 import { parseRepositorySetting, type GitHubRepo } from "./github";
 import type { BoardField, BoardItem } from "./githubApi";
 
-export type BoardViewKind = "board" | "table";
+export type BoardViewKind = "board" | "table" | "timeline";
 
 export interface FilterTerm {
   key: string;
@@ -127,6 +127,13 @@ export const groupBoard = (items: readonly BoardItem[], by: string | undefined, 
   return result;
 };
 
+/** Grouping choices: Status first, the other single-select and iteration fields, milestone, or none. */
+export const groupChoices = (fields: readonly BoardField[]): string[] => {
+  const names = fields.filter((field) => field.type === "singleSelect" || field.type === "iteration").map((field) => field.name);
+  const status = names.find((name) => name.toLowerCase() === "status");
+  return [...(status ? [status, ...names.filter((name) => name !== status)] : names), "milestone", "none"];
+};
+
 /** Fields GitHub shows by its own name; the table has its own columns for them. */
 const BUILT_IN = new Set(["title", "assignees", "labels", "repository", "milestone", "linked pull requests", "reviewers", "parent issue", "sub-issues progress"]);
 
@@ -152,4 +159,111 @@ export const sameHostUrl = (value: string, base: GitHubRepo): boolean => {
   } catch {
     return false;
   }
+};
+
+export interface TimelineRow {
+  item: BoardItem;
+  start: string;
+  end: string;
+  /** Percent of the visible range. */
+  left: number;
+  width: number;
+  /** Only one date is known, so the bar is a dot. */
+  single: boolean;
+}
+
+export interface TimelineModel {
+  startField?: string;
+  endField?: string;
+  from: string;
+  to: string;
+  months: { label: string; left: number; width: number }[];
+  /** Where today is, in percent of the range. */
+  today: number;
+  rows: TimelineRow[];
+  /** Items without any date, counted under the chart. */
+  undated: BoardItem[];
+}
+
+const START_FIELD = /start|begin/i;
+const END_FIELD = /due|end|target|deadline|finish/i;
+const DAY_MS = 86_400_000;
+
+const dayNumber = (iso: string): number => Math.floor(Date.parse(`${iso}T00:00:00Z`) / DAY_MS);
+const isoOf = (day: number): string => new Date(day * DAY_MS).toISOString().slice(0, 10);
+const monthStart = (day: number, add = 0): number => {
+  const date = new Date(day * DAY_MS);
+  return Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + add, 1) / DAY_MS;
+};
+const isDate = (value: string | undefined): value is string => value !== undefined && /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(dayNumber(value));
+
+/** The start and end date fields: names like "Start date" and "Target date", else an iteration, else the one date field. */
+export const timelineFields = (fields: readonly BoardField[]): { start?: string; end?: string } => {
+  const dates = fields.filter((field) => field.type === "date");
+  const start = dates.find((field) => START_FIELD.test(field.name))?.name;
+  const end = dates.find((field) => field.name !== start && END_FIELD.test(field.name))?.name;
+  if (start || end) {
+    return { start, end };
+  }
+  const iteration = fields.find((field) => field.type === "iteration")?.name;
+  if (iteration) {
+    return { start: `${iteration}:start`, end: `${iteration}:end` };
+  }
+  return { start: undefined, end: dates[0]?.name };
+};
+
+/**
+ * Bars from each item's start to its end date, sorted by start, over whole
+ * months from the earliest date (or today) to the latest (or today).
+ * An item with only one date is a dot; one with none is listed as undated.
+ */
+export const timelineModel = (
+  items: readonly BoardItem[],
+  fields: readonly BoardField[],
+  today: string,
+  monthName: (month: number, year: number) => string,
+): TimelineModel => {
+  const { start: startField, end: endField } = timelineFields(fields);
+  const dated: { item: BoardItem; start: string; end: string; single: boolean }[] = [];
+  const undated: BoardItem[] = [];
+  for (const item of items) {
+    const start = startField ? fieldValue(item, startField) : undefined;
+    const end = endField ? fieldValue(item, endField) : undefined;
+    const first = isDate(start) ? start : undefined;
+    const last = isDate(end) ? end : undefined;
+    if (!first && !last) {
+      undated.push(item);
+      continue;
+    }
+    const a = first ?? last ?? "";
+    const b = last ?? first ?? "";
+    dated.push({ item, start: a <= b ? a : b, end: a <= b ? b : a, single: !first || !last });
+  }
+  dated.sort((x, y) => x.start.localeCompare(y.start) || x.end.localeCompare(y.end));
+  const todayDay = dayNumber(today);
+  const days = dated.flatMap((row) => [dayNumber(row.start), dayNumber(row.end)]);
+  const from = monthStart(Math.min(...days, todayDay));
+  const to = monthStart(Math.max(...days, todayDay), 1) - 1;
+  const span = to - from + 1;
+  const percent = (day: number): number => Math.round(((day - from) / span) * 10000) / 100;
+  const months: TimelineModel["months"] = [];
+  for (let day = from; day <= to; day = monthStart(day, 1)) {
+    const date = new Date(day * DAY_MS);
+    months.push({ label: monthName(date.getUTCMonth(), date.getUTCFullYear()), left: percent(day), width: percent(monthStart(day, 1)) - percent(day) });
+  }
+  return {
+    startField,
+    endField,
+    from: isoOf(from),
+    to: isoOf(to),
+    months,
+    today: percent(todayDay),
+    rows: dated.map((row) => ({
+      ...row,
+      left: percent(dayNumber(row.start)),
+      // A bar ends at the end of its last day, and is never too thin to see.
+      width: Math.max(0.6, Math.round((percent(dayNumber(row.end) + 1) - percent(dayNumber(row.start))) * 100) / 100),
+    })),
+    undated,
+  };
 };
